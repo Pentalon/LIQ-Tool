@@ -1,0 +1,27 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userprefs
+_ReSharper*/
+*.DotSettings.user
+
+## Build / publish output
+[Dd]ebug/
+[Rr]elease/
+publish/
+*.dll
+*.pdb
+*.exe
+
+## NuGet
+*.nupkg
+packages/
+.nuget/
+
+## OS
+Thumbs.db
+desktop.ini
+.DS_Store
