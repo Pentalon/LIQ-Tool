@@ -51,7 +51,7 @@ public static class PlotBuilder
             sp.LegendText = string.IsNullOrEmpty(s.PairLabel) ? s.Name : s.PairLabel;
             sp.MarkerSize = 0;
             sp.LineWidth = 1.5f;
-            sp.Color = Color.FromHex(Palette[ci % Palette.Length]);
+            sp.Color = ScottPlot.Color.FromHex(Palette[ci % Palette.Length]);
             ci++;
         }
 

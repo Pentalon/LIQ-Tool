@@ -34,7 +34,8 @@ public static class FlwReader
                    r.Operator, r.TesterType, r.UUID, r.LengthM, r.LengthF, d.BinRec
             FROM Records r
             LEFT JOIN RecordData d ON r.Hash = d.Hash
-            WHERE r.Deleted IS NULL OR r.Deleted = '' ";
+            WHERE r.Deleted IS NULL
+                OR UPPER(TRIM(r.Deleted)) NOT IN ('YES','TRUE','1','Y','DELETED') "; 
 
         using var rd = cmd.ExecuteReader();
         while (rd.Read())
