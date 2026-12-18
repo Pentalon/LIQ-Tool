@@ -545,7 +545,8 @@ public sealed class MainForm : Form
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
-            PdfReportBuilder.Build(new[] { _current! }, dlg.FileName, _settings.ReportTitle, false, SourceName());
+            PdfReportBuilder.Build(new[] { _current! }, dlg.FileName, _settings.ReportTitle, false, SourceName(),
+                _settings.CurvesOnTwoPages);
             Done(dlg.FileName);
         });
     }
@@ -574,7 +575,7 @@ public sealed class MainForm : Form
         Guard(() =>
         {
             PdfReportBuilder.Build(_records, dlg.FileName, _settings.ReportTitle,
-                _settings.IncludeOverviewPages, SourceName());
+                _settings.IncludeOverviewPages, SourceName(), _settings.CurvesOnTwoPages);
             Done(dlg.FileName);
         });
     }
@@ -603,7 +604,8 @@ public sealed class MainForm : Form
         Guard(() =>
         {
             for (int i = 0; i < _records.Count; i++)
-                PdfReportBuilder.Build(new[] { _records[i] }, targets[i], _settings.ReportTitle, false, SourceName());
+                PdfReportBuilder.Build(new[] { _records[i] }, targets[i], _settings.ReportTitle, false, SourceName(),
+                    _settings.CurvesOnTwoPages);
 
             _statusLabel.Text = $"{targets.Count} PDF-Dateien gespeichert in {dir}";
             string range = targets.Count == 1

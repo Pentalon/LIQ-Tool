@@ -22,6 +22,13 @@ public sealed class AppSettings
     /// </summary>
     public bool SplitPdfPerTest { get; set; } = false;
 
+    /// <summary>
+    /// PDF layout of a cable test. false = all diagrams on one page. true = two pages:
+    /// page 1 with the first diagram (Insertion Loss) at full height, page 2 with the
+    /// remaining diagrams (Return Loss, NEXT) between the same header and footer.
+    /// </summary>
+    public bool CurvesOnTwoPages { get; set; } = false;
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "LIQ-Tool", "settings.json");

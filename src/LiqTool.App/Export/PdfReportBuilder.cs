@@ -42,7 +42,7 @@ public static class PdfReportBuilder
     }
 
     public static void Build(IReadOnlyList<TestRecord> records, string outputPath,
-        string reportTitle, bool includeOverview, string sourceName)
+        string reportTitle, bool includeOverview, string sourceName, bool curvesOnTwoPages = false)
     {
         using var doc = new PdfDocument();
         doc.Info.Title = reportTitle;
@@ -68,7 +68,7 @@ public static class PdfReportBuilder
                     using var cur = new PageCursor(doc);
                     DrawHeading(cur, reportTitle);
                     if (rec.IsCableTest)
-                        RenderCableRecord(cur, rec, tmpDir);
+                        RenderCableRecord(cur, rec, tmpDir, reportTitle, sourceName, curvesOnTwoPages);
                     else
                         RenderInfoRecord(cur, rec);
                     DrawFooter(cur, rec, sourceName);
@@ -84,7 +84,8 @@ public static class PdfReportBuilder
 
     // ---------------- per-record (cable) ----------------
 
-    private static void RenderCableRecord(PageCursor cur, TestRecord rec, string tmpDir)
+    private static void RenderCableRecord(PageCursor cur, TestRecord rec, string tmpDir,
+        string reportTitle, string sourceName, bool curvesOnTwoPages)
     {
         double w = cur.ContentWidth;
 
@@ -100,9 +101,34 @@ public static class PdfReportBuilder
         DrawLengthBox(cur, rec, Margin + boxW + gap, boxTop, boxW, boxH);
         cur.SetY(boxTop + boxH + 10);
 
-        // curves, then the data-rate table (per request: graph before the table)
-        DrawCurves(cur, rec, tmpDir);
+        var groups = PlotBuilder.GroupsInRecord(rec);
+        if (!curvesOnTwoPages || groups.Count == 0)
+        {
+            // one page: curves, then the data-rate table (graph before the table)
+            DrawCurves(cur, rec, tmpDir);
+            DrawRateTable(cur, rec);
+            return;
+        }
+
+        // Two pages. Page 1: the first diagram (Insertion Loss) fills everything between
+        // the two boxes and the data-rate table.
+        double tableSpace = rec.RateGrades.Count == 0 ? 0 : RateTableHeight(rec) + 4;
+        double firstH = cur.BottomLimit - cur.Y - PlotGap - tableSpace - 0.5;
+        DrawPlot(cur, rec, groups[0], tmpDir, firstH);
         DrawRateTable(cur, rec);
+        if (groups.Count == 1) return;
+
+        // Page 2: same heading, header band and footer; the remaining diagrams share the
+        // whole height in between. Belegungsplan, Länge and Datenraten are not repeated.
+        DrawFooter(cur, rec, sourceName);
+        cur.NewPage();
+        DrawHeading(cur, reportTitle);
+        DrawHeaderBand(cur, rec);
+
+        int rest = groups.Count - 1;
+        double eachH = (cur.BottomLimit - cur.Y) / Math.Max(2, rest) - PlotGap;
+        for (int i = 1; i < groups.Count; i++)
+            DrawPlot(cur, rec, groups[i], tmpDir, eachH);
     }
 
     private static void DrawHeaderBand(PageCursor cur, TestRecord rec)
@@ -256,22 +282,32 @@ public static class PdfReportBuilder
         foreach (var kind in groups)
         {
             cur.EnsureSpace(plotH);
-            string png = Path.Combine(tmpDir, $"plot_{kind}_{Guid.NewGuid():N}.png");
-            double imgW = w - HintStripW;   // strip at the right for the "besser" arrow
-            PlotBuilder.RenderPng(rec, kind, png, (int)(imgW * 1.6), (int)(plotH * 1.6));
-            try
-            {
-                using var img = XImage.FromFile(png);
-                cur.Gfx.DrawImage(img, Margin, cur.Y, imgW, plotH);
-                DrawBetterHint(cur.Gfx, Margin + imgW + HintStripW / 2, cur.Y + plotH / 2 - 2,
-                    SweepMath.HigherIsBetter(kind));
-                // Unit of the frequency axis, left of the plot at tick-label height.
-                cur.Gfx.DrawString("MHz", new XFont("Segoe UI", 7, XFontStyleEx.Regular), XBrushes.Black,
-                    new XRect(Margin + 10, cur.Y + plotH - 12, 30, 10), XStringFormats.TopLeft);
-            }
-            catch { /* ignore */ }
-            cur.Advance(plotH + 4);
+            DrawPlot(cur, rec, kind, tmpDir, plotH);
         }
+    }
+
+    /// <summary>Vertical gap below every diagram.</summary>
+    private const double PlotGap = 4;
+
+    /// <summary>One diagram at the cursor, full content width, plotH points high; advances the cursor.</summary>
+    private static void DrawPlot(PageCursor cur, TestRecord rec, ParamKind kind, string tmpDir, double plotH)
+    {
+        double w = cur.ContentWidth;
+        string png = Path.Combine(tmpDir, $"plot_{kind}_{Guid.NewGuid():N}.png");
+        double imgW = w - HintStripW;   // strip at the right for the "besser" arrow
+        PlotBuilder.RenderPng(rec, kind, png, (int)(imgW * 1.6), (int)(plotH * 1.6));
+        try
+        {
+            using var img = XImage.FromFile(png);
+            cur.Gfx.DrawImage(img, Margin, cur.Y, imgW, plotH);
+            DrawBetterHint(cur.Gfx, Margin + imgW + HintStripW / 2, cur.Y + plotH / 2 - 2,
+                SweepMath.HigherIsBetter(kind));
+            // Unit of the frequency axis, left of the plot at tick-label height.
+            cur.Gfx.DrawString("MHz", new XFont("Segoe UI", 7, XFontStyleEx.Regular), XBrushes.Black,
+                new XRect(Margin + 10, cur.Y + plotH - 12, 30, 10), XStringFormats.TopLeft);
+        }
+        catch { /* ignore */ }
+        cur.Advance(plotH + PlotGap);
     }
 
     private const double HintStripW = 16;
@@ -332,15 +368,21 @@ public static class PdfReportBuilder
     /// each with rate, status and failure reason; no title row, the column heads say what it is.
     /// Kept low to leave the room to the plots. The selected rate is named as "Grenze" in the header band.
     /// </summary>
+    private const double RateRowH = 14;
+
+    /// <summary>Height of the data-rate box: header row plus half as many rows as there are rates.</summary>
+    private static double RateTableHeight(TestRecord rec) =>
+        3 + RateRowH * ((rec.RateGrades.Count + 1) / 2 + 1) + 3;
+
     private static void DrawRateTable(PageCursor cur, TestRecord rec)
     {
         int n = rec.RateGrades.Count;
         if (n == 0) return;
 
         double w = cur.ContentWidth;
-        const double th = 14;
+        const double th = RateRowH;
         int rows = (n + 1) / 2;
-        double boxH = 3 + th * (rows + 1) + 3;   // header row + rows
+        double boxH = RateTableHeight(rec);
         cur.EnsureSpace(boxH + 4);
 
         var gfx = cur.Gfx;
