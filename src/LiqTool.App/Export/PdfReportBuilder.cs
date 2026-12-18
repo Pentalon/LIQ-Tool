@@ -88,12 +88,12 @@ public static class PdfReportBuilder
         // two boxes: Belegungsplan (left) + Länge (right)
         double gap = 12;
         double boxW = (w - gap) / 2;
-        double boxH = 165;
+        double boxH = 140;
         double boxTop = cur.Y;
 
         DrawWiremapBox(cur, rec, tmpDir, Margin, boxTop, boxW, boxH);
         DrawLengthBox(cur, rec, Margin + boxW + gap, boxTop, boxW, boxH);
-        cur.SetY(boxTop + boxH + 14);
+        cur.SetY(boxTop + boxH + 10);
 
         // curves, then the data-rate table (per request: graph before the table)
         DrawCurves(cur, rec, tmpDir);
@@ -104,7 +104,7 @@ public static class PdfReportBuilder
     {
         var gfx = cur.Gfx;
         double w = cur.ContentWidth;
-        double bandH = 104;
+        double bandH = 100;
         double x = Margin, y = cur.Y;
 
         gfx.DrawRectangle(new XSolidBrush(BandBg), x, y, w, bandH);
@@ -129,11 +129,11 @@ public static class PdfReportBuilder
             ("Pinbelegung", rec.Pinout ?? "T568A"),
             ("Grenze", rec.Standard ?? "-")
         };
-        double yy = ly + 20;
+        double yy = ly + 18;
         foreach (var (k, v) in left)
         {
-            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colL, yy, w * 0.5, 13), XStringFormats.TopLeft);
-            yy += 13;
+            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colL, yy, w * 0.5, 12), XStringFormats.TopLeft);
+            yy += 12;
         }
 
         // right column: result + serial + sw
@@ -149,14 +149,14 @@ public static class PdfReportBuilder
             ("Seriennummer", rec.SerialNumber ?? "-"),
             ("Software-Version", rec.SwVersion ?? "-")
         };
-        double ry = ly + 20;
+        double ry = ly + 18;
         foreach (var (k, v) in right)
         {
-            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colR, ry, w * 0.45, 13), XStringFormats.TopLeft);
-            ry += 13;
+            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colR, ry, w * 0.45, 12), XStringFormats.TopLeft);
+            ry += 12;
         }
 
-        cur.SetY(y + bandH + 12);
+        cur.SetY(y + bandH + 10);
     }
 
     private static void DrawWiremapBox(PageCursor cur, TestRecord rec, string tmpDir,
@@ -235,7 +235,7 @@ public static class PdfReportBuilder
     {
         var groups = PlotBuilder.GroupsInRecord(rec);
         double w = cur.ContentWidth;
-        const double plotH = 150;
+        const double plotH = 112;
 
         if (groups.Count == 0)
         {
@@ -255,9 +255,12 @@ public static class PdfReportBuilder
             {
                 using var img = XImage.FromFile(png);
                 cur.Gfx.DrawImage(img, Margin, cur.Y, w, plotH);
+                // Unit of the frequency axis, left of the plot at tick-label height.
+                cur.Gfx.DrawString("MHz", new XFont("Segoe UI", 7, XFontStyleEx.Regular), XBrushes.Black,
+                    new XRect(Margin + 10, cur.Y + plotH - 12, 30, 10), XStringFormats.TopLeft);
             }
             catch { /* ignore */ }
-            cur.Advance(plotH + 8);
+            cur.Advance(plotH + 4);
         }
     }
 
@@ -266,18 +269,20 @@ public static class PdfReportBuilder
         if (rec.RateGrades.Count == 0) return;
 
         double w = cur.ContentWidth;
-        double th = 18;
-        cur.EnsureSpace(th * (rec.RateGrades.Count + 2) + 24);
+        const double th = 14;
+        int n = rec.RateGrades.Count;
+        double boxH = 3 + th * (n + 2) + 3;   // title row + header row + n rows
+        cur.EnsureSpace(boxH + 4);
 
         var gfx = cur.Gfx;
-        var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
-        var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
+        var lbl = new XFont("Segoe UI", 8, XFontStyleEx.Bold);
+        var txt = new XFont("Segoe UI", 8, XFontStyleEx.Regular);
 
-        gfx.DrawRectangle(new XPen(BoxBorder, 0.75), Margin, cur.Y, w, th * (rec.RateGrades.Count + 1) + 8);
-        double y = cur.Y + 4;
+        gfx.DrawRectangle(new XPen(BoxBorder, 0.75), Margin, cur.Y, w, boxH);
+        double y = cur.Y + 3;
 
-        gfx.DrawString("Datenraten", lbl, XBrushes.Black, new XRect(Margin + 6, y, w, 13), XStringFormats.TopLeft);
-        y += 16;
+        gfx.DrawString("Datenraten", lbl, XBrushes.Black, new XRect(Margin + 8, y, w, th), XStringFormats.CenterLeft);
+        y += th;
 
         double c1 = w * 0.34, c2 = w * 0.18, c3 = w * 0.22, c4 = w * 0.26;
         gfx.DrawRectangle(new XSolidBrush(HeadRow), Margin + 4, y, w - 8, th);
@@ -304,7 +309,7 @@ public static class PdfReportBuilder
             y += th;
             r++;
         }
-        cur.SetY(y + 10);
+        cur.SetY(cur.Y + boxH + 4);
     }
 
     // ---------------- switch/PoE record ----------------
@@ -417,7 +422,7 @@ public static class PdfReportBuilder
         cur.Gfx.DrawString(title, new XFont("Segoe UI", 13, XFontStyleEx.Bold),
             new XSolidBrush(XColor.FromArgb(0x1F, 0x3A, 0x5F)),
             new XRect(Margin, cur.Y, cur.ContentWidth, 20), XStringFormats.TopLeft);
-        cur.Advance(26);
+        cur.Advance(22);
     }
 
     private static void DrawFooter(PageCursor cur, TestRecord rec, string title, string sourceName)
@@ -464,7 +469,7 @@ public static class PdfReportBuilder
         public PageCursor(PdfDocument doc) { _doc = doc; NewPage(); }
 
         public double ContentWidth => Page.Width.Point - 2 * Margin;
-        public double BottomLimit => Page.Height.Point - Margin - 20;
+        public double BottomLimit => Page.Height.Point - Margin - 6;
 
         public void Advance(double dy) => Y += dy;
         public void SetY(double y) => Y = y;

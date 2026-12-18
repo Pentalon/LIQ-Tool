@@ -28,7 +28,11 @@ public static class PlotBuilder
     }
 
     /// <summary>Configure an existing plot with all curves of one parameter family.</summary>
-    public static void Configure(Plot plt, TestRecord rec, ParamKind kind)
+    /// <param name="compact">
+    /// Report mode: no title and no X label (the PDF prints "MHz" itself), the
+    /// family name becomes the rotated Y label, legend horizontal in the upper left.
+    /// </param>
+    public static void Configure(Plot plt, TestRecord rec, ParamKind kind, bool compact = false)
     {
         plt.Clear();
 
@@ -55,17 +59,28 @@ public static class PlotBuilder
             ci++;
         }
 
-        plt.Title($"{SweepMath.KindLabel(kind)} — {rec.CableId}");
-        plt.XLabel("Frequenz (MHz)");
-        plt.YLabel("Loss (dB)");
-        plt.ShowLegend();
+        if (compact)
+        {
+            plt.YLabel($"{SweepMath.KindLabel(kind)} (dB)");
+            plt.Axes.Left.Label.FontSize = 12;
+            plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
+            plt.Legend.Orientation = ScottPlot.Orientation.Horizontal;
+            plt.Legend.FontSize = 11;
+        }
+        else
+        {
+            plt.Title($"{SweepMath.KindLabel(kind)} — {rec.CableId}");
+            plt.XLabel("Frequenz (MHz)");
+            plt.YLabel("Loss (dB)");
+            plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
+        }
     }
 
     /// <summary>Render a single-family plot to a PNG file (used by the PDF report).</summary>
     public static void RenderPng(TestRecord rec, ParamKind kind, string pngPath, int width = 900, int height = 480)
     {
         var plt = new Plot();
-        Configure(plt, rec, kind);
+        Configure(plt, rec, kind, compact: true);
         plt.SavePng(pngPath, width, height);
     }
 }
