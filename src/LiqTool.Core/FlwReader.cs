@@ -102,28 +102,175 @@ public static class FlwReader
             text = text[..(lastBrace + 1)];
 
         using var doc = JsonDocument.Parse(text);
-        if (!TryPath(doc.RootElement, out var mr, "measurementResult", "value", "data"))
-            return;
+        var root = doc.RootElement;
 
-        // --- length / device check block ---
-        if (TryPath(mr, out var length, "deviceCheck", "data", "length", "data"))
+        // High-level, display-ready blocks (what linkiq-result-get.exe emits).
+        ReadSysInfo(root, rec);
+        ReadSettings(root, rec);
+        ReadResultSummary(root, rec);
+
+        // measurementResult: delays / nvp / selectedRate / temperature + sweep curves.
+        if (TryPath(root, out var mr, "measurementResult", "value", "data"))
         {
-            rec.Nvp = GetDouble(length, "nvp");
-            rec.OverallDelayNs = GetDouble(length, "overallDelay");
-            if (TryProp(length, "measTemperature", out var temp) && temp.ValueKind == JsonValueKind.Number)
-                rec.TemperatureC = temp.GetDouble();
-            rec.SelectedRate = GetDataString(length, "selectedRate");
+            if (TryPath(mr, out var length, "deviceCheck", "data", "length", "data"))
+            {
+                if (rec.Nvp == 0) rec.Nvp = GetDouble(length, "nvp");
+                rec.OverallDelayNs = GetDouble(length, "overallDelay");
+                if (TryProp(length, "measTemperature", out var temp) && temp.ValueKind == JsonValueKind.Number)
+                    rec.TemperatureC = temp.GetDouble();
+                if (string.IsNullOrEmpty(rec.SelectedRate))
+                    rec.SelectedRate = GetDataString(length, "selectedRate");
+                ReadPairDelays(length, rec);
+            }
 
-            ReadPairDelays(length, rec);
+            if (TryPath(mr, out var dr, "deviceClass", "value", "data", "dataRates", "data"))
+                ReadSweeps(dr, rec);
         }
 
-        // --- device class / data rates ---
-        if (TryPath(mr, out var dr, "deviceClass", "value", "data", "dataRates", "data"))
+        // Fallback: if the speeds block gave no rate rows, derive them from
+        // the measurementResult grades (older firmware/exports).
+        if (rec.RateGrades.Count == 0 &&
+            TryPath(root, out var dr2, "measurementResult", "value", "data",
+                    "deviceClass", "value", "data", "dataRates", "data"))
+            ReadGradesFallback(dr2, rec);
+    }
+
+    private static void ReadSysInfo(JsonElement root, TestRecordBuilder rec)
+    {
+        if (!TryProp(root, "sysinfo", out var si)) return;
+        rec.SerialNumber = GetString(si, "serialNumber");
+        rec.DeviceModel = GetString(si, "model");
+        string? sw = GetString(si, "swVersion");
+        if (!string.IsNullOrEmpty(sw))
         {
-            ReadGrades(dr, rec);
-            ReadSweeps(dr, rec);
+            rec.SwVersion = (TryProp(si, "swBuild", out var b) && b.ValueKind == JsonValueKind.Number)
+                ? $"{sw} Build {b.GetInt32()}"
+                : sw;
         }
     }
+
+    private static void ReadSettings(JsonElement root, TestRecordBuilder rec)
+    {
+        if (!TryProp(root, "settings", out var s)) return;
+        rec.ShieldTest = GetBoolText(s, "shieldRequired");
+        rec.CrossoversAllowed = GetBoolText(s, "allowCrossover");
+        double nvp = GetDouble(s, "nvp");
+        if (nvp > 0) rec.Nvp = nvp;
+        string? wc = GetString(s, "wireColor");
+        if (!string.IsNullOrEmpty(wc))
+            rec.Pinout = wc.Contains("568B", StringComparison.OrdinalIgnoreCase) ? "T568B" : "T568A";
+        if (TryProp(s, "saveAsDefaults", out var sd))
+        {
+            string? pn = GetString(sd, "projectName");
+            if (!string.IsNullOrWhiteSpace(pn)) rec.Project = pn;
+        }
+    }
+
+    private static void ReadResultSummary(JsonElement root, TestRecordBuilder rec)
+    {
+        if (!TryPath(root, out var rv, "result", "_variantValue")) return;
+
+        if (TryProp(rv, "overallStatus", out var os))
+            rec.OverallStatusText = GetString(os, "status");
+
+        if (TryProp(rv, "remote", out var rem))
+        {
+            string? rtype = GetString(rem, "type");
+            int rid = TryProp(rem, "id", out var idv) && idv.ValueKind == JsonValueKind.Number ? idv.GetInt32() : -1;
+            rec.RemoteIdText = (rtype == "RemoteIdValid" && rid >= 0) ? rid.ToString() : "Keine Remote-ID";
+        }
+
+        if (TryProp(rv, "lengths", out var lengths) &&
+            TryProp(lengths, "lengthPairs", out var lp) && lp.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var e in lp.EnumerateArray())
+            {
+                string a = TryProp(e, out var wa, "wireA") ? GetIntText(wa, "mappedNumber") : "";
+                string b = TryProp(e, out var wb, "wireB") ? GetIntText(wb, "mappedNumber") : "";
+                string num = "";
+                double raw = 0;
+                if (TryProp(e, "length", out var len))
+                {
+                    num = GetString(len, "number") ?? "";
+                    raw = GetDouble(len, "rawData");
+                }
+                rec.LengthPairs.Add(new LengthPair
+                {
+                    PairLabel = string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) ? $"{a}{b}" : $"{a},{b}",
+                    LengthText = num,
+                    LengthRawM = raw
+                });
+                rec.IsCableTest = true;
+            }
+        }
+
+        if (TryProp(rv, "wiremap", out var wm) && TryProp(wm, "svg", out var svg) &&
+            svg.ValueKind == JsonValueKind.String)
+        {
+            rec.WiremapSvg = svg.GetString();
+            rec.IsCableTest = true;
+        }
+
+        if (TryProp(rv, "speeds", out var speeds) && speeds.ValueKind == JsonValueKind.Object)
+            ReadSpeeds(speeds, rec);
+    }
+
+    private static readonly (string Key, string Disp)[] RateOrder =
+    {
+        ("std10BaseT", "10BASE-T"), ("std100BaseTx", "100BASE-TX"), ("std1000BaseT", "1000BASE-T"),
+        ("std2p5GBaseT", "2.5GBASE-T"), ("std5GBaseT", "5GBASE-T"), ("std10GBaseT", "10GBASE-T")
+    };
+
+    private static void ReadSpeeds(JsonElement speeds, TestRecordBuilder rec)
+    {
+        rec.FailureReason = GetString(speeds, "failureReason");
+        string reason = MapFailure(rec.FailureReason);
+        string? sel = rec.Standard;
+
+        // Read raw states first. A rate is "Pass"/"PassOther" (qualified),
+        // "Fail" (tested and failed), or "InitialValue" (not individually run).
+        var raw = new List<(string Key, string Disp, string Val)>();
+        foreach (var (key, disp) in RateOrder)
+            if (TryProp(speeds, key, out var v) && v.ValueKind == JsonValueKind.String)
+                raw.Add((key, disp, v.GetString() ?? ""));
+
+        // Fluke's rendering rule, derived from the LinkWare reports:
+        //  - if at least one rate qualified, the un-run rates count as FAIL
+        //    (the cable works for some rates but not these);
+        //  - if nothing qualified (e.g. a hard wiremap short), they stay "-".
+        bool anyPass = raw.Any(x => x.Val is "Pass" or "PassOther");
+
+        foreach (var (key, disp, val) in raw)
+        {
+            RateState st = val switch
+            {
+                "Pass" or "PassOther" => RateState.Pass,
+                "Fail" => RateState.Fail,
+                _ => anyPass ? RateState.Fail : RateState.NotEvaluated
+            };
+            bool selected = sel != null && string.Equals(sel, disp, StringComparison.OrdinalIgnoreCase);
+
+            rec.RateGrades.Add(new RateGrade
+            {
+                RawRate = key,
+                DisplayRate = disp,
+                State = st,
+                Selected = selected,
+                // The failure reason is printed once, on the configured-limit row.
+                FailureDetail = (selected && reason.Length > 0) ? reason : null
+            });
+        }
+    }
+
+    private static string MapFailure(string? r) => r switch
+    {
+        "Wiremap" => "Belegungsplan",
+        "Next" => "NEXT",
+        "InsertionLoss" => "Einfügedämpfung",
+        "ReturnLoss" => "Rückflussdämpfung",
+        null or "" or "None" => "",
+        _ => r
+    };
 
     private static void ReadPairDelays(JsonElement length, TestRecordBuilder rec)
     {
@@ -154,7 +301,7 @@ public static class FlwReader
         }
     }
 
-    private static void ReadGrades(JsonElement dr, TestRecordBuilder rec)
+    private static void ReadGradesFallback(JsonElement dr, TestRecordBuilder rec)
     {
         if (!TryProp(dr, "grades", out var grades) || grades.ValueKind != JsonValueKind.Array)
             return;
@@ -163,28 +310,24 @@ public static class FlwReader
         {
             if (entry.GetArrayLength() < 2) continue;
             string rawRate = DataString(entry[0]);
-
-            // entry[1] = { data: { grade: {data}, grades: [[{data:param},{data:gradeStr}]] } }
             if (!TryProp(entry[1], "data", out var gd)) continue;
 
             string overall = GetDataString(gd, "grade") ?? "Unknown";
-            var rg = new RateGrade
+            RateState st = overall.Equals("Pass", StringComparison.OrdinalIgnoreCase)
+                ? RateState.Pass
+                : overall.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+                    ? RateState.Fail
+                    : RateState.NotEvaluated;
+            string disp = SweepMath.DisplayRate(rawRate);
+
+            rec.RateGrades.Add(new RateGrade
             {
                 RawRate = rawRate,
-                DisplayRate = SweepMath.DisplayRate(rawRate),
-                Overall = overall
-            };
-
-            if (TryProp(gd, "grades", out var plist) && plist.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var p in plist.EnumerateArray())
-                {
-                    if (p.GetArrayLength() < 2) continue;
-                    rg.ParamGrades.Add((DataString(p[0]), DataString(p[1])));
-                }
-            }
-
-            rec.RateGrades.Add(rg);
+                DisplayRate = disp,
+                State = st,
+                Selected = rec.Standard != null && string.Equals(rec.Standard, disp, StringComparison.OrdinalIgnoreCase),
+                FailureDetail = st == RateState.Fail && overall.StartsWith("Failed") ? overall[6..] : null
+            });
         }
     }
 
@@ -289,6 +432,24 @@ public static class FlwReader
         => TryProp(parent, name, out var e) && TryProp(e, "hz", out var hz) && hz.ValueKind == JsonValueKind.Number
             ? hz.GetDouble() : 0.0;
 
+    private static string? GetString(JsonElement parent, string name)
+        => TryProp(parent, name, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+
+    private static string GetIntText(JsonElement parent, string name)
+        => TryProp(parent, name, out var e) && e.ValueKind == JsonValueKind.Number
+            ? e.GetInt32().ToString() : "";
+
+    private static string? GetBoolText(JsonElement parent, string name)
+    {
+        if (!TryProp(parent, name, out var e)) return null;
+        return e.ValueKind switch
+        {
+            JsonValueKind.True => "JA",
+            JsonValueKind.False => "NEIN",
+            _ => null
+        };
+    }
+
     /// <summary>Mutable builder so Models can expose init-only lists cleanly.</summary>
     private sealed class TestRecordBuilder
     {
@@ -307,6 +468,19 @@ public static class FlwReader
         public string? Operator;
         public string? TesterType;
         public string? Uuid;
+        public string? SerialNumber;
+        public string? SwVersion;
+        public string? DeviceModel;
+        public string? WiremapSvg;
+        public string? RemoteIdText;
+        public string? OverallStatusText;
+        public string? FailureReason;
+        public bool IsCableTest;
+        public string? ShieldTest;
+        public string? CrossoversAllowed;
+        public string? Pinout;
+        public string? Project;
+        public List<LengthPair> LengthPairs { get; } = new();
         public List<PairDelay> PairDelays { get; } = new();
         public List<RateGrade> RateGrades { get; } = new();
         public List<SweepParameter> Sweeps { get; } = new();
@@ -329,8 +503,21 @@ public static class FlwReader
                 SelectedRate = SelectedRate,
                 Operator = Operator,
                 TesterType = TesterType,
-                Uuid = Uuid
+                Uuid = Uuid,
+                SerialNumber = SerialNumber,
+                SwVersion = SwVersion,
+                DeviceModel = DeviceModel,
+                WiremapSvg = WiremapSvg,
+                RemoteIdText = RemoteIdText,
+                OverallStatusText = OverallStatusText,
+                FailureReason = FailureReason,
+                IsCableTest = IsCableTest,
+                ShieldTest = ShieldTest,
+                CrossoversAllowed = CrossoversAllowed,
+                Pinout = Pinout,
+                Project = Project
             };
+            r.LengthPairs.AddRange(LengthPairs);
             r.PairDelays.AddRange(PairDelays);
             r.RateGrades.AddRange(RateGrades);
             r.Sweeps.AddRange(Sweeps);

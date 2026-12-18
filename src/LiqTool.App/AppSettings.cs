@@ -1,0 +1,46 @@
+using System.Text.Json;
+
+namespace LiqTool.App;
+
+/// <summary>
+/// User settings, persisted to %APPDATA%\LIQ-Tool\settings.json.
+/// </summary>
+public sealed class AppSettings
+{
+    /// <summary>Include the Fluke-style overview + statistics pages in the multi-record PDF.</summary>
+    public bool IncludeOverviewPages { get; set; } = true;
+
+    /// <summary>Heading shown in place of the Fluke logo in the report.</summary>
+    public string ReportTitle { get; set; } = "Kabeltest-Bericht";
+
+    private static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "LIQ-Tool", "settings.json");
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                string json = File.ReadAllText(FilePath);
+                var s = JsonSerializer.Deserialize<AppSettings>(json);
+                if (s != null) return s;
+            }
+        }
+        catch { /* fall back to defaults */ }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            string dir = Path.GetDirectoryName(FilePath)!;
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this,
+                new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* best effort */ }
+    }
+}

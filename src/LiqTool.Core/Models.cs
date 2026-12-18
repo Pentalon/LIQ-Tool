@@ -9,6 +9,14 @@ public enum TestResult
     Info = 8      // Switch/PoE, informational
 }
 
+/// <summary>Per-data-rate state as shown in the "Datenraten" table.</summary>
+public enum RateState
+{
+    NotEvaluated = 0,  // "-"   (speeds = InitialValue)
+    Pass,              // ERFOLGREICH
+    Fail               // FEHLGESCHLAGEN
+}
+
 /// <summary>Measurement family a swept parameter belongs to.</summary>
 public enum ParamKind
 {
@@ -45,18 +53,34 @@ public sealed class SweepParameter
     public int PointCount => FreqMhz.Length;
 }
 
-/// <summary>Pass/Fail of one data rate and of each of its contributing parameters.</summary>
+/// <summary>State of one data rate in the "Datenraten" table.</summary>
 public sealed class RateGrade
 {
-    public required string RawRate { get; init; }      // "Std10GBaseT"
+    public required string RawRate { get; init; }      // "std10GBaseT"
     public required string DisplayRate { get; init; }  // "10GBASE-T"
-    public required string Overall { get; init; }      // "Pass", "FailedNEXT", ...
-    public List<(string Param, string Grade)> ParamGrades { get; } = new();
+    public RateState State { get; init; }
+    public bool Selected { get; init; }                // the configured limit
+    public string? FailureDetail { get; init; }        // "Belegungsplan", "NEXT", ...
 
-    public bool IsPass => string.Equals(Overall, "Pass", StringComparison.OrdinalIgnoreCase);
+    public bool IsPass => State == RateState.Pass;
+
+    public string StatusText => State switch
+    {
+        RateState.Pass => "ERFOLGREICH",
+        RateState.Fail => "FEHLGESCHLAGEN",
+        _ => "-"
+    };
 }
 
-/// <summary>Per-pair length / delay data.</summary>
+/// <summary>Per-pair length from the result summary (number already localized).</summary>
+public sealed class LengthPair
+{
+    public required string PairLabel { get; init; }   // "1,2"
+    public required string LengthText { get; init; }  // "38,0"
+    public double LengthRawM { get; init; }
+}
+
+/// <summary>Per-pair propagation delay data (from measurementResult).</summary>
 public sealed class PairDelay
 {
     public required string Pair { get; init; }   // "One".."Four"
@@ -82,9 +106,24 @@ public sealed class TestRecord
     public string? Operator { get; init; }
     public string? TesterType { get; init; }
     public string? Uuid { get; init; }
-    public string? MainSerial { get; init; }
-    public string? SoftwareVersion { get; init; }
 
+    // --- from /sysinfo ---
+    public string? SerialNumber { get; init; }
+    public string? SwVersion { get; init; }       // "2.2 Build 3"
+    public string? DeviceModel { get; init; }
+
+    // --- from /result/_variantValue + /settings ---
+    public string? WiremapSvg { get; init; }
+    public string? RemoteIdText { get; init; }    // "1" / "Keine Remote-ID"
+    public string? OverallStatusText { get; init; }
+    public string? FailureReason { get; init; }
+    public bool IsCableTest { get; init; }
+    public string? ShieldTest { get; init; }      // "JA"/"NEIN"
+    public string? CrossoversAllowed { get; init; }
+    public string? Pinout { get; init; }          // "T568A"
+    public string? Project { get; init; }
+
+    public List<LengthPair> LengthPairs { get; } = new();
     public List<PairDelay> PairDelays { get; } = new();
     public List<RateGrade> RateGrades { get; } = new();
     public List<SweepParameter> Sweeps { get; } = new();
@@ -92,6 +131,15 @@ public sealed class TestRecord
     public bool HasSweeps => Sweeps.Count > 0;
 
     public string ResultText => Result switch
+    {
+        TestResult.Pass => "ERFOLGREICH",
+        TestResult.Fail => "FEHLGESCHLAGEN",
+        TestResult.Info => "INFO",
+        _ => "-"
+    };
+
+    /// <summary>Short result label for compact UI columns.</summary>
+    public string ResultShort => Result switch
     {
         TestResult.Pass => "PASS",
         TestResult.Fail => "FAIL",

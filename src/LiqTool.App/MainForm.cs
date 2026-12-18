@@ -20,6 +20,8 @@ public sealed class MainForm : Form
 
     private List<TestRecord> _records = new();
     private TestRecord? _current;
+    private readonly AppSettings _settings = AppSettings.Load();
+    private string _loadedFileName = "";
 
     public MainForm()
     {
@@ -54,6 +56,10 @@ public sealed class MainForm : Form
         export.DropDownItems.Add("PDF — aktueller Test…", null, (_, _) => ExportPdfCurrent());
         export.DropDownItems.Add("PDF — alle Tests…", null, (_, _) => ExportPdfAll());
         menu.Items.Add(export);
+
+        var extras = new ToolStripMenuItem("E&xtras");
+        extras.DropDownItems.Add("&Einstellungen…", null, (_, _) => OpenSettings());
+        menu.Items.Add(extras);
 
         MainMenuStrip = menu;
         Controls.Add(menu);
@@ -158,8 +164,9 @@ public sealed class MainForm : Form
         {
             Cursor = Cursors.WaitCursor;
             _records = FlwReader.Read(dlg.FileName);
+            _loadedFileName = Path.GetFileName(dlg.FileName);
             PopulateRecords();
-            _statusLabel.Text = $"{_records.Count} Test(s) geladen aus {Path.GetFileName(dlg.FileName)}.";
+            _statusLabel.Text = $"{_records.Count} Test(s) geladen aus {_loadedFileName}.";
         }
         catch (Exception ex)
         {
@@ -180,7 +187,7 @@ public sealed class MainForm : Form
         {
             int idx = _dgvRecords.Rows.Add(
                 r.CableId,
-                r.ResultText,
+                r.ResultShort,
                 r.LengthM.ToString("0.0", CultureInfo.CurrentCulture),
                 r.TimestampLocal == DateTime.MinValue ? "" : r.TimestampLocal.ToString("dd.MM.yyyy HH:mm"));
             _dgvRecords.Rows[idx].Tag = r;
@@ -235,9 +242,14 @@ public sealed class MainForm : Form
         if (_current is null) return;
         foreach (var g in _current.RateGrades)
         {
-            int idx = _dgvGrades.Rows.Add(g.DisplayRate, g.IsPass ? "PASS" : "FAIL",
-                g.IsPass ? "" : Friendly(g.Overall));
-            _dgvGrades.Rows[idx].Cells[1].Style.ForeColor = g.IsPass ? Color.ForestGreen : Color.Firebrick;
+            string rate = g.Selected ? g.DisplayRate + "  (gewählt)" : g.DisplayRate;
+            int idx = _dgvGrades.Rows.Add(rate, g.StatusText, g.FailureDetail ?? "");
+            _dgvGrades.Rows[idx].Cells[1].Style.ForeColor = g.State switch
+            {
+                RateState.Pass => Color.ForestGreen,
+                RateState.Fail => Color.Firebrick,
+                _ => Color.DimGray
+            };
         }
     }
 
@@ -279,7 +291,11 @@ public sealed class MainForm : Form
         if (_current is null) return;
         using var dlg = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = Sanitize(_current.CableId) + ".pdf" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        Guard(() => { PdfReportBuilder.Build(new[] { _current! }, dlg.FileName); Done(dlg.FileName); });
+        Guard(() =>
+        {
+            PdfReportBuilder.Build(new[] { _current! }, dlg.FileName, _settings.ReportTitle, false, SourceName());
+            Done(dlg.FileName);
+        });
     }
 
     private void ExportPdfAll()
@@ -287,7 +303,21 @@ public sealed class MainForm : Form
         if (_records.Count == 0) return;
         using var dlg = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = "LinkIQ-Report.pdf" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        Guard(() => { PdfReportBuilder.Build(_records, dlg.FileName); Done(dlg.FileName); });
+        Guard(() =>
+        {
+            PdfReportBuilder.Build(_records, dlg.FileName, _settings.ReportTitle,
+                _settings.IncludeOverviewPages, SourceName());
+            Done(dlg.FileName);
+        });
+    }
+
+    private string SourceName() => string.IsNullOrEmpty(_loadedFileName) ? "LinkIQ" : _loadedFileName;
+
+    private void OpenSettings()
+    {
+        using var dlg = new SettingsForm(_settings);
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+            _settings.Save();
     }
 
     private void Guard(Action a)
@@ -320,15 +350,6 @@ public sealed class MainForm : Form
                 foreach (ToolStripItem it in top.DropDownItems)
                     it.Enabled = has;
     }
-
-    private static string Friendly(string overall) => overall switch
-    {
-        "FailedNEXT" => "NEXT",
-        "FailedIL" => "Insertion Loss",
-        "FailedRL" => "Return Loss",
-        "FailedWiremap" => "Wiremap",
-        _ => overall.StartsWith("Failed") ? overall[6..] : overall
-    };
 
     private static string Sanitize(string s)
     {

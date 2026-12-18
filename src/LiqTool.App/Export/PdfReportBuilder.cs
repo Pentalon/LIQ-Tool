@@ -6,44 +6,55 @@ using PdfSharp.Pdf;
 namespace LiqTool.App.Export;
 
 /// <summary>
-/// Builds a multi-page PDF in the spirit of a LinkWare report: one record per
-/// section with header, metadata, the per-data-rate verdict table, and the
-/// measured dB curves that LinkWare itself does not print.
+/// Builds a multi-page PDF modelled on the Fluke LinkWare report: optional
+/// overview + statistics pages, then one detail section per record with the
+/// blue header band, the Belegungsplan (wiremap) and length boxes, the measured
+/// dB curves, and the per-data-rate table. The Fluke logo is replaced by a
+/// configurable heading.
 /// </summary>
 public static class PdfReportBuilder
 {
     private static readonly XColor Green = XColor.FromArgb(0x2E, 0x7D, 0x32);
     private static readonly XColor Red = XColor.FromArgb(0xC6, 0x28, 0x28);
     private static readonly XColor Gray = XColor.FromArgb(0x61, 0x61, 0x61);
-    private static readonly XColor HeadBg = XColor.FromArgb(0x1F, 0x3A, 0x5F);
-    private static readonly XColor RowAlt = XColor.FromArgb(0xF0, 0xF3, 0xF7);
+    private static readonly XColor BandBg = XColor.FromArgb(0xDC, 0xEA, 0xF7);
+    private static readonly XColor BoxBorder = XColor.FromArgb(0x9A, 0xA7, 0xB4);
     private static readonly XColor HeadRow = XColor.FromArgb(0xDD, 0xE3, 0xEB);
+    private static readonly XColor RowAlt = XColor.FromArgb(0xF2, 0xF5, 0xF9);
 
-    private const double Margin = 40;
+    private const double Margin = 36;
 
-    public static void Build(IEnumerable<TestRecord> records, string outputPath)
+    public static void Build(IReadOnlyList<TestRecord> records, string outputPath,
+        string reportTitle, bool includeOverview, string sourceName)
     {
-        var list = records.ToList();
         using var doc = new PdfDocument();
-        doc.Info.Title = "LinkIQ Report";
+        doc.Info.Title = reportTitle;
         doc.Info.Creator = "LIQ-Tool";
 
         string tmpDir = Path.Combine(Path.GetTempPath(), "LIQ-Tool_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tmpDir);
         try
         {
-            if (list.Count == 0)
+            if (records.Count == 0)
             {
                 doc.AddPage();
             }
             else
             {
-                PageCursor? cur = null;
-                foreach (var rec in list)
+                if (includeOverview)
                 {
-                    cur = new PageCursor(doc);   // each record starts on a fresh page
-                    RenderRecord(cur, rec, tmpDir);
-                    cur.Dispose();
+                    RenderOverview(doc, records, reportTitle, sourceName);
+                    RenderStatistics(doc, records, reportTitle, sourceName);
+                }
+                foreach (var rec in records)
+                {
+                    using var cur = new PageCursor(doc);
+                    DrawHeading(cur, reportTitle);
+                    if (rec.IsCableTest)
+                        RenderCableRecord(cur, rec, tmpDir);
+                    else
+                        RenderInfoRecord(cur, rec);
+                    DrawFooter(cur, rec, reportTitle, sourceName);
                 }
             }
             doc.Save(outputPath);
@@ -54,139 +65,381 @@ public static class PdfReportBuilder
         }
     }
 
-    private static void RenderRecord(PageCursor cur, TestRecord rec, string tmpDir)
+    // ---------------- per-record (cable) ----------------
+
+    private static void RenderCableRecord(PageCursor cur, TestRecord rec, string tmpDir)
+    {
+        double w = cur.ContentWidth;
+
+        DrawHeaderBand(cur, rec);
+
+        // two boxes: Belegungsplan (left) + Länge (right)
+        double gap = 12;
+        double boxW = (w - gap) / 2;
+        double boxH = 165;
+        double boxTop = cur.Y;
+
+        DrawWiremapBox(cur, rec, tmpDir, Margin, boxTop, boxW, boxH);
+        DrawLengthBox(cur, rec, Margin + boxW + gap, boxTop, boxW, boxH);
+        cur.SetY(boxTop + boxH + 14);
+
+        // curves, then the data-rate table (per request: graph before the table)
+        DrawCurves(cur, rec, tmpDir);
+        DrawRateTable(cur, rec);
+    }
+
+    private static void DrawHeaderBand(PageCursor cur, TestRecord rec)
     {
         var gfx = cur.Gfx;
         double w = cur.ContentWidth;
+        double bandH = 104;
+        double x = Margin, y = cur.Y;
 
-        var hTitle = new XFont("Segoe UI", 15, XFontStyleEx.Bold);
-        var hLabel = new XFont("Segoe UI", 9, XFontStyleEx.Bold);
-        var hText = new XFont("Segoe UI", 9, XFontStyleEx.Regular);
-        var hSection = new XFont("Segoe UI", 11, XFontStyleEx.Bold);
+        gfx.DrawRectangle(new XSolidBrush(BandBg), x, y, w, bandH);
 
-        // ---- header band ----
-        double bandH = 34;
-        gfx.DrawRectangle(new XSolidBrush(HeadBg), Margin, cur.Y, w, bandH);
-        gfx.DrawString(rec.CableId, hTitle, XBrushes.White,
-            new XRect(Margin + 10, cur.Y, w - 120, bandH), XStringFormats.CenterLeft);
+        var bold = new XFont("Segoe UI", 11, XFontStyleEx.Bold);
+        var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
 
-        XColor pill = rec.Result switch
+        double colL = x + 10;
+        double colR = x + w * 0.55;
+        double ly = y + 8;
+
+        gfx.DrawString($"Kabelkennung: {rec.CableId}", bold, XBrushes.Black,
+            new XRect(colL, ly, w * 0.5, 16), XStringFormats.TopLeft);
+
+        string ts = rec.TimestampLocal == DateTime.MinValue ? "-" : rec.TimestampLocal.ToString("dd-MM-yyyy HH:mm:ss");
+        var left = new (string, string)[]
         {
-            TestResult.Pass => Green,
-            TestResult.Fail => Red,
-            _ => Gray
+            ("Datum/Uhrzeit", ts),
+            ("NVP", NvpText(rec.Nvp)),
+            ("Schirmungstest", rec.ShieldTest ?? "-"),
+            ("Crossovers erlaubt", rec.CrossoversAllowed ?? "-"),
+            ("Pinbelegung", rec.Pinout ?? "T568A"),
+            ("Grenze", rec.Standard ?? "-")
         };
-        double pillW = 90, pillH = 22;
-        double pillX = Margin + w - pillW - 10, pillY = cur.Y + (bandH - pillH) / 2;
-        gfx.DrawRoundedRectangle(new XSolidBrush(pill), pillX, pillY, pillW, pillH, 8, 8);
-        gfx.DrawString(rec.ResultText, new XFont("Segoe UI", 11, XFontStyleEx.Bold), XBrushes.White,
-            new XRect(pillX, pillY, pillW, pillH), XStringFormats.Center);
-
-        cur.Advance(bandH + 14);
-
-        // ---- metadata grid (two columns) ----
-        var meta = new List<(string, string)>
+        double yy = ly + 20;
+        foreach (var (k, v) in left)
         {
-            ("Grenzwert (Limit)", rec.Standard ?? "-"),
-            ("Datum", rec.TimestampLocal == DateTime.MinValue ? "-" : rec.TimestampLocal.ToString("dd.MM.yyyy HH:mm:ss")),
-            ("Länge", $"{Fmt(rec.LengthM)} m  /  {Fmt(rec.LengthF)} ft"),
-            ("NVP", Fmt(rec.Nvp)),
-            ("Laufzeit (delay)", $"{Fmt(rec.OverallDelayNs)} ns"),
-            ("Temperatur", rec.TemperatureC.HasValue ? $"{Fmt(rec.TemperatureC.Value)} °C" : "-"),
-            ("Gewählte Rate", rec.SelectedRate ?? "-"),
-            ("Bediener", string.IsNullOrWhiteSpace(rec.Operator) ? "-" : rec.Operator!)
-        };
-
-        double colW = w / 2;
-        double rowH = 16;
-        double startY = cur.Y;
-        for (int i = 0; i < meta.Count; i++)
-        {
-            double cx = Margin + (i % 2) * colW;
-            double cy = startY + (i / 2) * rowH;
-            gfx.DrawString(meta[i].Item1 + ":", hLabel, XBrushes.Black,
-                new XRect(cx, cy, 120, rowH), XStringFormats.CenterLeft);
-            gfx.DrawString(meta[i].Item2, hText, XBrushes.Black,
-                new XRect(cx + 125, cy, colW - 130, rowH), XStringFormats.CenterLeft);
+            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colL, yy, w * 0.5, 13), XStringFormats.TopLeft);
+            yy += 13;
         }
-        cur.Advance(((meta.Count + 1) / 2) * rowH + 14);
 
-        // ---- data-rate verdict table ----
-        if (rec.RateGrades.Count > 0)
+        // right column: result + serial + sw
+        var titleBold = new XFont("Segoe UI", 11, XFontStyleEx.Bold);
+        gfx.DrawString("Testzusammenfassung: ", titleBold, XBrushes.Black,
+            new XRect(colR, ly, w * 0.45, 16), XStringFormats.TopLeft);
+        double tw = gfx.MeasureString("Testzusammenfassung: ", titleBold).Width;
+        gfx.DrawString(rec.ResultText, titleBold, new XSolidBrush(ResultColor(rec.Result)),
+            new XRect(colR + tw, ly, w * 0.45, 16), XStringFormats.TopLeft);
+
+        var right = new (string, string)[]
         {
-            gfx.DrawString("Ergebnis je Datenrate", hSection, XBrushes.Black,
-                new XRect(Margin, cur.Y, w, 18), XStringFormats.TopLeft);
-            cur.Advance(20);
+            ("Seriennummer", rec.SerialNumber ?? "-"),
+            ("Software-Version", rec.SwVersion ?? "-")
+        };
+        double ry = ly + 20;
+        foreach (var (k, v) in right)
+        {
+            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colR, ry, w * 0.45, 13), XStringFormats.TopLeft);
+            ry += 13;
+        }
 
-            double c1 = w * 0.45, c2 = w * 0.25, c3 = w * 0.30;
-            double th = 18;
+        cur.SetY(y + bandH + 12);
+    }
 
-            gfx.DrawRectangle(new XSolidBrush(HeadRow), Margin, cur.Y, w, th);
-            gfx.DrawString("Datenrate", hLabel, XBrushes.Black, new XRect(Margin + 6, cur.Y, c1, th), XStringFormats.CenterLeft);
-            gfx.DrawString("Ergebnis", hLabel, XBrushes.Black, new XRect(Margin + c1, cur.Y, c2, th), XStringFormats.CenterLeft);
-            gfx.DrawString("Details", hLabel, XBrushes.Black, new XRect(Margin + c1 + c2, cur.Y, c3, th), XStringFormats.CenterLeft);
-            cur.Advance(th);
+    private static void DrawWiremapBox(PageCursor cur, TestRecord rec, string tmpDir,
+        double x, double y, double w, double h)
+    {
+        var gfx = cur.Gfx;
+        gfx.DrawRectangle(new XPen(BoxBorder, 0.75), x, y, w, h);
 
-            int r = 0;
-            foreach (var g in rec.RateGrades)
+        var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
+        var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
+
+        bool wmPass = !string.Equals(rec.FailureReason, "Wiremap", StringComparison.OrdinalIgnoreCase);
+        string wmStatus = wmPass ? "ERFOLGREICH" : "FEHLGESCHLAGEN";
+
+        gfx.DrawString($"Belegungsplan ({rec.Pinout ?? "T568A"}): ", lbl, XBrushes.Black,
+            new XRect(x + 6, y + 5, w - 12, 13), XStringFormats.TopLeft);
+        double lw = gfx.MeasureString($"Belegungsplan ({rec.Pinout ?? "T568A"}): ", lbl).Width;
+        gfx.DrawString(wmStatus, lbl, new XSolidBrush(wmPass ? Green : Red),
+            new XRect(x + 6 + lw, y + 5, w - 12 - lw, 13), XStringFormats.TopLeft);
+
+        // wiremap image (Fluke's own SVG)
+        double imgY = y + 22;
+        double imgH = h - 44;
+        double imgW = w - 12;
+        string png = Path.Combine(tmpDir, $"wm_{Guid.NewGuid():N}.png");
+        if (SvgRenderer.TryRenderToPng(rec.WiremapSvg, png, (int)(imgW * 2)))
+        {
+            try
             {
-                if (r % 2 == 1)
-                    gfx.DrawRectangle(new XSolidBrush(RowAlt), Margin, cur.Y, w, th);
-
-                gfx.DrawString(g.DisplayRate, hText, XBrushes.Black,
-                    new XRect(Margin + 6, cur.Y, c1, th), XStringFormats.CenterLeft);
-                gfx.DrawString(g.IsPass ? "PASS" : "FAIL", new XFont("Segoe UI", 9, XFontStyleEx.Bold),
-                    new XSolidBrush(g.IsPass ? Green : Red),
-                    new XRect(Margin + c1, cur.Y, c2, th), XStringFormats.CenterLeft);
-                gfx.DrawString(g.IsPass ? "" : FriendlyFail(g.Overall), hText, XBrushes.Black,
-                    new XRect(Margin + c1 + c2, cur.Y, c3, th), XStringFormats.CenterLeft);
-                cur.Advance(th);
-                r++;
+                using var img = XImage.FromFile(png);
+                double ar = (double)img.PixelHeight / img.PixelWidth;
+                double drawW = imgW, drawH = imgW * ar;
+                if (drawH > imgH) { drawH = imgH; drawW = imgH / ar; }
+                gfx.DrawImage(img, x + 6 + (imgW - drawW) / 2, imgY, drawW, drawH);
             }
-            cur.Advance(14);
+            catch { /* ignore render issues */ }
+        }
+        else
+        {
+            gfx.DrawString("(Belegungsplan nicht darstellbar)", txt, XBrushes.Gray,
+                new XRect(x + 6, imgY, imgW, 14), XStringFormats.TopLeft);
         }
 
-        // ---- curves ----
+        gfx.DrawString($"Remote-ID : {rec.RemoteIdText ?? "-"}", txt, XBrushes.Black,
+            new XRect(x + 6, y + h - 16, w - 12, 13), XStringFormats.TopLeft);
+    }
+
+    private static void DrawLengthBox(PageCursor cur, TestRecord rec, double x, double y, double w, double h)
+    {
+        var gfx = cur.Gfx;
+        gfx.DrawRectangle(new XPen(BoxBorder, 0.75), x, y, w, h);
+
+        var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
+        var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
+
+        gfx.DrawString($"Länge: {Fmt(rec.LengthM)} m", lbl, XBrushes.Black,
+            new XRect(x + 6, y + 5, w - 12, 13), XStringFormats.TopLeft);
+
+        double ty = y + 26;
+        double c1 = (w - 12) * 0.5;
+        gfx.DrawString("Paar", lbl, XBrushes.Black, new XRect(x + 6, ty, c1, 13), XStringFormats.TopLeft);
+        gfx.DrawString("Länge (m)", lbl, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
+        ty += 14;
+        gfx.DrawLine(new XPen(BoxBorder, 0.5), x + 6, ty, x + w - 6, ty);
+        ty += 4;
+
+        foreach (var lp in rec.LengthPairs)
+        {
+            gfx.DrawString(lp.PairLabel, txt, XBrushes.Black, new XRect(x + 6, ty, c1, 13), XStringFormats.TopLeft);
+            gfx.DrawString(lp.LengthText, txt, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
+            ty += 14;
+        }
+    }
+
+    private static void DrawCurves(PageCursor cur, TestRecord rec, string tmpDir)
+    {
         var groups = PlotBuilder.GroupsInRecord(rec);
+        double w = cur.ContentWidth;
+        const double plotH = 150;
+
         if (groups.Count == 0)
         {
-            gfx.DrawString("Keine Frequenz-Messkurven in diesem Datensatz (z. B. Wiremap-Abbruch).",
-                hText, XBrushes.Black, new XRect(Margin, cur.Y, w, 20), XStringFormats.TopLeft);
+            cur.Gfx.DrawString("Keine Frequenz-Messkurven in diesem Datensatz (z. B. Wiremap-Abbruch).",
+                new XFont("Segoe UI", 9, XFontStyleEx.Regular), XBrushes.Black,
+                new XRect(Margin, cur.Y, w, 16), XStringFormats.TopLeft);
+            cur.Advance(20);
             return;
         }
 
-        const double plotH = 215;
         foreach (var kind in groups)
         {
             cur.EnsureSpace(plotH);
-            string png = MakeSafe(Path.Combine(tmpDir, $"{Sanitize(rec.CableId)}_{kind}_{Guid.NewGuid():N}.png"));
+            string png = Path.Combine(tmpDir, $"plot_{kind}_{Guid.NewGuid():N}.png");
             PlotBuilder.RenderPng(rec, kind, png, (int)(w * 1.6), (int)(plotH * 1.6));
-            using (var img = XImage.FromFile(png))
+            try
+            {
+                using var img = XImage.FromFile(png);
                 cur.Gfx.DrawImage(img, Margin, cur.Y, w, plotH);
-            cur.Advance(plotH + 12);
+            }
+            catch { /* ignore */ }
+            cur.Advance(plotH + 8);
         }
     }
 
-    private static string Sanitize(string s)
+    private static void DrawRateTable(PageCursor cur, TestRecord rec)
     {
-        foreach (char c in Path.GetInvalidFileNameChars())
-            s = s.Replace(c, '_');
-        return s;
+        if (rec.RateGrades.Count == 0) return;
+
+        double w = cur.ContentWidth;
+        double th = 18;
+        cur.EnsureSpace(th * (rec.RateGrades.Count + 2) + 24);
+
+        var gfx = cur.Gfx;
+        var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
+        var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
+
+        gfx.DrawRectangle(new XPen(BoxBorder, 0.75), Margin, cur.Y, w, th * (rec.RateGrades.Count + 1) + 8);
+        double y = cur.Y + 4;
+
+        gfx.DrawString("Datenraten", lbl, XBrushes.Black, new XRect(Margin + 6, y, w, 13), XStringFormats.TopLeft);
+        y += 16;
+
+        double c1 = w * 0.34, c2 = w * 0.18, c3 = w * 0.22, c4 = w * 0.26;
+        gfx.DrawRectangle(new XSolidBrush(HeadRow), Margin + 4, y, w - 8, th);
+        gfx.DrawString("Rate", lbl, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
+        gfx.DrawString("Ausgewählt", lbl, XBrushes.Black, new XRect(Margin + 8 + c1, y, c2, th), XStringFormats.CenterLeft);
+        gfx.DrawString("Status", lbl, XBrushes.Black, new XRect(Margin + 8 + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
+        gfx.DrawString("Grund für Fehler", lbl, XBrushes.Black, new XRect(Margin + 8 + c1 + c2 + c3, y, c4, th), XStringFormats.CenterLeft);
+        y += th;
+
+        int r = 0;
+        foreach (var g in rec.RateGrades)
+        {
+            if (r % 2 == 1) gfx.DrawRectangle(new XSolidBrush(RowAlt), Margin + 4, y, w - 8, th);
+            gfx.DrawString(g.DisplayRate, txt, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
+            if (g.Selected)
+                gfx.DrawString("\u25CB", txt, XBrushes.Black, new XRect(Margin + 8 + c1, y, c2, th), XStringFormats.CenterLeft);
+
+            XColor sc = g.State switch { RateState.Pass => Green, RateState.Fail => Red, _ => Gray };
+            gfx.DrawString(g.StatusText, txt, new XSolidBrush(sc),
+                new XRect(Margin + 8 + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
+            if (!string.IsNullOrEmpty(g.FailureDetail))
+                gfx.DrawString(g.FailureDetail, txt, new XSolidBrush(Red),
+                    new XRect(Margin + 8 + c1 + c2 + c3, y, c4, th), XStringFormats.CenterLeft);
+            y += th;
+            r++;
+        }
+        cur.SetY(y + 10);
     }
 
-    private static string MakeSafe(string path) =>
-        Path.Combine(Path.GetDirectoryName(path)!, Sanitize(Path.GetFileName(path)));
+    // ---------------- switch/PoE record ----------------
 
-    private static string FriendlyFail(string overall) => overall switch
+    private static void RenderInfoRecord(PageCursor cur, TestRecord rec)
     {
-        "FailedNEXT" => "NEXT",
-        "FailedIL" => "Insertion Loss",
-        "FailedRL" => "Return Loss",
-        "FailedWiremap" => "Wiremap",
-        _ => overall.StartsWith("Failed") ? overall[6..] : overall
+        DrawHeaderBand(cur, rec);
+        cur.Gfx.DrawString("Switch/PoE-Messung — Detailauswertung noch nicht implementiert.",
+            new XFont("Segoe UI", 10, XFontStyleEx.Regular), XBrushes.Black,
+            new XRect(Margin, cur.Y, cur.ContentWidth, 18), XStringFormats.TopLeft);
+    }
+
+    // ---------------- overview + statistics ----------------
+
+    private static void RenderOverview(PdfDocument doc, IReadOnlyList<TestRecord> records,
+        string title, string sourceName)
+    {
+        using var cur = new PageCursor(doc);
+        DrawHeading(cur, title);
+        var gfx = cur.Gfx;
+        double w = cur.ContentWidth;
+
+        gfx.DrawString(sourceName, new XFont("Segoe UI", 10, XFontStyleEx.Bold), XBrushes.Black,
+            new XRect(Margin, cur.Y, w, 16), XStringFormats.TopLeft);
+        cur.Advance(22);
+
+        var lbl = new XFont("Segoe UI", 8, XFontStyleEx.Bold);
+        var txt = new XFont("Segoe UI", 8, XFontStyleEx.Regular);
+        double th = 15;
+        double[] cw = { w * 0.30, w * 0.18, w * 0.14, w * 0.12, w * 0.10, w * 0.16 };
+        string[] head = { "Kabelkennung", "Übersicht", "Grenzwert", "Länge", "Reserve", "Datum/Uhrzeit" };
+
+        void Header()
+        {
+            double cx = Margin;
+            for (int i = 0; i < head.Length; i++)
+            {
+                gfx.DrawString(head[i], lbl, XBrushes.Black, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
+                cx += cw[i];
+            }
+            cur.Advance(th);
+            gfx.DrawLine(new XPen(BoxBorder, 0.5), Margin, cur.Y, Margin + w, cur.Y);
+            cur.Advance(3);
+        }
+        Header();
+
+        foreach (var rec in records)
+        {
+            if (cur.Y + th > cur.BottomLimit) { cur.NewPage(); DrawHeading(cur, title); Header(); }
+            double cx = Margin;
+            string[] cells =
+            {
+                rec.CableId,
+                rec.ResultText,
+                rec.Standard ?? "-",
+                $"{Fmt(rec.LengthM)} m",
+                "N.A.",
+                rec.TimestampLocal == DateTime.MinValue ? "-" : rec.TimestampLocal.ToString("dd-MM-yyyy HH:mm")
+            };
+            for (int i = 0; i < cells.Length; i++)
+            {
+                XBrush b = (i == 1)
+                    ? new XSolidBrush(ResultColor(rec.Result))
+                    : XBrushes.Black;
+                gfx.DrawString(cells[i], i == 1 ? lbl : txt, b, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
+                cx += cw[i];
+            }
+            cur.Advance(th);
+        }
+    }
+
+    private static void RenderStatistics(PdfDocument doc, IReadOnlyList<TestRecord> records,
+        string title, string sourceName)
+    {
+        using var cur = new PageCursor(doc);
+        DrawHeading(cur, title);
+        var gfx = cur.Gfx;
+        double w = cur.ContentWidth;
+
+        gfx.DrawString(sourceName, new XFont("Segoe UI", 10, XFontStyleEx.Bold), XBrushes.Black,
+            new XRect(Margin, cur.Y, w, 16), XStringFormats.TopLeft);
+        cur.Advance(26);
+
+        double totalLen = records.Sum(r => r.LengthM);
+        int pass = records.Count(r => r.Result == TestResult.Pass);
+        int fail = records.Count(r => r.Result == TestResult.Fail);
+        int info = records.Count(r => r.Result == TestResult.Info);
+
+        var rows = new (string, string)[]
+        {
+            ("Gesamte Länge:", $"{Fmt(totalLen)} m"),
+            ("Anzahl der Berichte:", records.Count.ToString()),
+            ("Zahl der Fehlerfrei-Berichte:", pass.ToString()),
+            ("Zahl der Fehler-Berichte:", fail.ToString()),
+            ("Nur Dokumentation:", info.ToString())
+        };
+        var txt = new XFont("Segoe UI", 9.5, XFontStyleEx.Regular);
+        foreach (var (k, v) in rows)
+        {
+            gfx.DrawString(k, txt, XBrushes.Black, new XRect(Margin, cur.Y, 220, 16), XStringFormats.TopLeft);
+            gfx.DrawString(v, txt, XBrushes.Black, new XRect(Margin + 220, cur.Y, 120, 16), XStringFormats.TopLeft);
+            cur.Advance(16);
+        }
+    }
+
+    // ---------------- shared chrome ----------------
+
+    private static void DrawHeading(PageCursor cur, string title)
+    {
+        cur.Gfx.DrawString(title, new XFont("Segoe UI", 13, XFontStyleEx.Bold),
+            new XSolidBrush(XColor.FromArgb(0x1F, 0x3A, 0x5F)),
+            new XRect(Margin, cur.Y, cur.ContentWidth, 20), XStringFormats.TopLeft);
+        cur.Advance(26);
+    }
+
+    private static void DrawFooter(PageCursor cur, TestRecord rec, string title, string sourceName)
+    {
+        var gfx = cur.Gfx;
+        double w = cur.ContentWidth;
+        double y = cur.Page.Height.Point - Margin + 6;
+        var small = new XFont("Segoe UI", 7.5, XFontStyleEx.Regular);
+        var smallB = new XFont("Segoe UI", 8, XFontStyleEx.Bold);
+
+        gfx.DrawString($"Projekt: {rec.Project ?? "Neues Projekt"}", small, XBrushes.Black,
+            new XRect(Margin, y, w * 0.4, 12), XStringFormats.TopLeft);
+        gfx.DrawString(sourceName, small, XBrushes.Black,
+            new XRect(Margin, y + 10, w * 0.4, 12), XStringFormats.TopLeft);
+        gfx.DrawString(title, smallB, new XSolidBrush(XColor.FromArgb(0x1F, 0x3A, 0x5F)),
+            new XRect(Margin + w * 0.6, y, w * 0.4, 12), XStringFormats.TopRight);
+    }
+
+    // ---------------- helpers ----------------
+
+    private static XColor ResultColor(TestResult r) => r switch
+    {
+        TestResult.Pass => Green,
+        TestResult.Fail => Red,
+        _ => Gray
     };
 
-    private static string Fmt(double v) => v.ToString("0.##", CultureInfo.CurrentCulture);
+    private static string NvpText(double nvp)
+    {
+        double pct = nvp <= 1 ? nvp * 100 : nvp;
+        return $"{pct:0}%";
+    }
+
+    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.CurrentCulture);
 
     /// <summary>Tracks the current page, its graphics and the Y write position.</summary>
     private sealed class PageCursor : IDisposable
@@ -196,24 +449,20 @@ public static class PdfReportBuilder
         public XGraphics Gfx { get; private set; } = null!;
         public double Y { get; private set; }
 
-        public PageCursor(PdfDocument doc)
-        {
-            _doc = doc;
-            NewPage();
-        }
+        public PageCursor(PdfDocument doc) { _doc = doc; NewPage(); }
 
         public double ContentWidth => Page.Width.Point - 2 * Margin;
-        private double BottomLimit => Page.Height.Point - Margin;
+        public double BottomLimit => Page.Height.Point - Margin - 20;
 
         public void Advance(double dy) => Y += dy;
+        public void SetY(double y) => Y = y;
 
         public void EnsureSpace(double needed)
         {
-            if (Y + needed > BottomLimit)
-                NewPage();
+            if (Y + needed > BottomLimit) NewPage();
         }
 
-        private void NewPage()
+        public void NewPage()
         {
             Gfx?.Dispose();
             Page = _doc.AddPage();
