@@ -77,7 +77,9 @@ public static class FlwReader
         DateTime ts = DateTime.MinValue;
         if (timeSpan > 0)
         {
-            try { ts = DateTimeOffset.FromUnixTimeSeconds((long)timeSpan).ToLocalTime().DateTime; }
+            // No time-zone conversion: the tester stores its clock time as it is, and LinkWare
+            // prints it the same way (checked against the Fluke report, 13 of 13 records).
+            try { ts = DateTimeOffset.FromUnixTimeSeconds((long)timeSpan).DateTime; }
             catch { /* leave MinValue */ }
         }
 
