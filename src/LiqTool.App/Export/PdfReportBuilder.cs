@@ -168,7 +168,7 @@ public static class PdfReportBuilder
         var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
         var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
 
-        bool wmPass = !string.Equals(rec.FailureReason, "Wiremap", StringComparison.OrdinalIgnoreCase);
+        bool wmPass = rec.WiremapPassed;
         string wmStatus = wmPass ? "ERFOLGREICH" : "FEHLGESCHLAGEN";
 
         gfx.DrawString($"Belegungsplan ({rec.Pinout ?? "T568A"}): ", lbl, XBrushes.Black,

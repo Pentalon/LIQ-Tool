@@ -130,6 +130,9 @@ public sealed class TestRecord
 
     public bool HasSweeps => Sweeps.Count > 0;
 
+    /// <summary>Wiremap verdict: failed only when the device names the wiremap as failure reason.</summary>
+    public bool WiremapPassed => !string.Equals(FailureReason, "Wiremap", StringComparison.OrdinalIgnoreCase);
+
     public string ResultText => Result switch
     {
         TestResult.Pass => "ERFOLGREICH",

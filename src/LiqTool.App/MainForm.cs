@@ -11,6 +11,8 @@ public sealed class MainForm : Form
     private readonly DataGridView _dgvRecords = new();
     private readonly DataGridView _dgvGrades = new();
     private readonly TabControl _tabs = new();
+    private readonly PictureBox _picWiremap = new();
+    private readonly Label _lblWiremap = new();
 
     // One tab per measurement family; a family without data gets a greyed-out tab.
     private static readonly ParamKind[] TabKinds =
@@ -134,7 +136,29 @@ public sealed class MainForm : Form
         _scRight.Panel2.Controls.Add(_dgvGrades);
 
         _scMain = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
-        _scMain.Panel1.Controls.Add(_dgvRecords);
+        // left: Belegungsplan (wiremap) on top, the list of tests below it
+        _lblWiremap.Dock = DockStyle.Top;
+        _lblWiremap.Height = 24;
+        _lblWiremap.AutoSize = false;
+        _lblWiremap.TextAlign = ContentAlignment.MiddleLeft;
+        _lblWiremap.Padding = new Padding(4, 0, 0, 0);
+        _lblWiremap.Font = new Font(Font, FontStyle.Bold);
+        _lblWiremap.Text = "Belegungsplan: –";
+        _lblWiremap.ForeColor = SystemColors.GrayText;
+
+        _picWiremap.Dock = DockStyle.Top;
+        _picWiremap.Height = 186;
+        _picWiremap.SizeMode = PictureBoxSizeMode.Zoom;
+        _picWiremap.BackColor = Color.White;
+
+        var left = new Panel { Dock = DockStyle.Fill };
+        left.Controls.Add(_dgvRecords);    // fill, added first
+        left.Controls.Add(_picWiremap);    // below the caption
+        left.Controls.Add(_lblWiremap);    // top-most
+        // keep the picture at the aspect ratio of the wiremap drawing (425 x 240)
+        left.Resize += (_, _) => _picWiremap.Height = Math.Max(60, left.ClientSize.Width * 240 / 425);
+
+        _scMain.Panel1.Controls.Add(left);
         _scMain.Panel2.Controls.Add(_scRight);
 
         Controls.Add(_scMain);
@@ -256,10 +280,36 @@ public sealed class MainForm : Form
         }
         _tabs.Invalidate();   // repaint captions (grey / normal)
 
+        ShowWiremap();
+
         FillGrades();
         FillMeta();
         RedrawPlot();
         UpdateEnabled();
+    }
+
+    private void ShowWiremap()
+    {
+        var old = _picWiremap.Image;
+        _picWiremap.Image = null;
+        old?.Dispose();
+
+        if (_current is null || string.IsNullOrWhiteSpace(_current.WiremapSvg))
+        {
+            _lblWiremap.Text = "Belegungsplan: –";
+            _lblWiremap.ForeColor = SystemColors.GrayText;
+            return;
+        }
+
+        // Render at twice the control width so the zoomed picture stays sharp.
+        int width = Math.Max(300, _picWiremap.ClientSize.Width) * 2;
+        _picWiremap.Image = SvgRenderer.TryRenderToBitmap(_current.WiremapSvg, width);
+
+        bool pass = _current.WiremapPassed;
+        _lblWiremap.Text =
+            $"Belegungsplan ({_current.Pinout ?? "T568A"}): {(pass ? "ERFOLGREICH" : "FEHLGESCHLAGEN")}" +
+            $"    Remote-ID: {_current.RemoteIdText ?? "-"}";
+        _lblWiremap.ForeColor = pass ? Color.ForestGreen : Color.Firebrick;
     }
 
     private void FillMeta()
