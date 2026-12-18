@@ -14,6 +14,15 @@ public sealed class MainForm : Form
     private readonly Panel _plotHost = new();   // plot + reading aid; moves to the active tab
     private readonly Panel _hint = new();       // "besser" arrow right of the plot
     private readonly PictureBox _picWiremap = new();
+
+    // Details of the selected test (same fields as the header band of the PDF report).
+    private readonly TableLayoutPanel _details = new();
+    private readonly Dictionary<string, Label> _detailValues = new();
+    private static readonly string[] DetailKeys =
+    {
+        "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
+        "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Seriennummer", "Software-Version"
+    };
     private readonly Label _lblWiremap = new();
 
     // One tab per measurement family; a family without data gets a greyed-out tab.
@@ -155,7 +164,26 @@ public sealed class MainForm : Form
         _scRight.Panel2.Controls.Add(_dgvGrades);
 
         _scMain = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
-        // left: Belegungsplan (wiremap) on top, the list of tests below it
+        // left: test details on top, then the Belegungsplan (wiremap), then the list of tests
+        _details.Dock = DockStyle.Top;
+        _details.AutoSize = true;
+        _details.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _details.Padding = new Padding(4);
+        _details.ColumnCount = 2;
+        _details.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _details.RowCount = DetailKeys.Length;
+        for (int i = 0; i < DetailKeys.Length; i++)
+        {
+            _details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var key = new Label { Text = DetailKeys[i] + ":", AutoSize = true, Margin = new Padding(0, 1, 8, 1) };
+            var value = new Label { Text = "–", AutoSize = true, Margin = new Padding(0, 1, 0, 1) };
+            if (i < 2) value.Font = new Font(Font, FontStyle.Bold);   // cable name and verdict
+            _details.Controls.Add(key, 0, i);
+            _details.Controls.Add(value, 1, i);
+            _detailValues[DetailKeys[i]] = value;
+        }
+
         _lblWiremap.Dock = DockStyle.Top;
         _lblWiremap.Height = 24;
         _lblWiremap.AutoSize = false;
@@ -173,7 +201,8 @@ public sealed class MainForm : Form
         var left = new Panel { Dock = DockStyle.Fill };
         left.Controls.Add(_dgvRecords);    // fill, added first
         left.Controls.Add(_picWiremap);    // below the caption
-        left.Controls.Add(_lblWiremap);    // top-most
+        left.Controls.Add(_lblWiremap);    // above the picture
+        left.Controls.Add(_details);       // top-most
         // keep the picture at the aspect ratio of the wiremap drawing (425 x 240)
         left.Resize += (_, _) => _picWiremap.Height = Math.Max(60, left.ClientSize.Width * 240 / 425);
 
@@ -357,12 +386,46 @@ public sealed class MainForm : Form
         }
         _tabs.Invalidate();   // repaint captions (grey / normal)
 
+        ShowDetails();
         ShowWiremap();
 
         FillGrades();
         FillMeta();
         RedrawPlot();
         UpdateEnabled();
+    }
+
+    private void ShowDetails()
+    {
+        void Set(string key, string? value) =>
+            _detailValues[key].Text = string.IsNullOrWhiteSpace(value) ? "–" : value;
+
+        var r = _current;
+        if (r is null)
+        {
+            foreach (var label in _detailValues.Values) label.Text = "–";
+            _detailValues["Testzusammenfassung"].ForeColor = SystemColors.ControlText;
+            return;
+        }
+
+        Set("Kabelkennung", r.CableId);
+        Set("Testzusammenfassung", r.ResultText);
+        _detailValues["Testzusammenfassung"].ForeColor = r.Result switch
+        {
+            TestResult.Pass => Color.ForestGreen,
+            TestResult.Fail => Color.Firebrick,
+            _ => Color.DimGray
+        };
+        Set("Datum/Uhrzeit", r.TimestampLocal == DateTime.MinValue
+            ? null : r.TimestampLocal.ToString("dd-MM-yyyy HH:mm:ss"));
+        Set("Grenze", r.Standard);
+        Set("Länge", r.LengthM.ToString("0.0", CultureInfo.CurrentCulture) + " m");
+        Set("NVP", r.Nvp > 0 ? $"{(r.Nvp <= 1 ? r.Nvp * 100 : r.Nvp):0}%" : null);
+        Set("Schirmungstest", r.ShieldTest);
+        Set("Crossovers erlaubt", r.CrossoversAllowed);
+        Set("Pinbelegung", r.Pinout);
+        Set("Seriennummer", r.SerialNumber);
+        Set("Software-Version", r.SwVersion);
     }
 
     private void ShowWiremap()
