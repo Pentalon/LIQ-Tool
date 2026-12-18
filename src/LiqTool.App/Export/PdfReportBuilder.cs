@@ -24,9 +24,10 @@ public static class PdfReportBuilder
 
     private const double Margin = 36;
 
-    /// <summary>Height kept free at the bottom of every page for the footer (five lines).</summary>
-    private const double FooterReserve = 66;
+    /// <summary>Height kept free at the bottom of every page for the footer (five lines on a tinted band).</summary>
+    private const double FooterReserve = 70;
     private const double FooterPitch = 9;
+    private const double FooterInset = 10;   // text distance from the band's left/right edge, as in the header band
 
     static PdfReportBuilder()
     {
@@ -241,7 +242,7 @@ public static class PdfReportBuilder
     {
         var groups = PlotBuilder.GroupsInRecord(rec);
         double w = cur.ContentWidth;
-        const double plotH = 107;
+        const double plotH = 106;
 
         if (groups.Count == 0)
         {
@@ -503,10 +504,18 @@ public static class PdfReportBuilder
     {
         var gfx = cur.Gfx;
         double w = cur.ContentWidth;
-        double y = cur.Page.Height.Point - FooterReserve + 4;
         var bold = new XFont("Segoe UI", 7.5, XFontStyleEx.Bold);
         var plain = new XFont("Segoe UI", 7.5, XFontStyleEx.Regular);
+
+        // Light-blue band behind the footer, same colour and width as the header band.
+        double bandTop = cur.Page.Height.Point - FooterReserve + 2;
+        double bandH = 4 + 4 * FooterPitch + 10 + 4;   // padding + five lines + padding
+        gfx.DrawRectangle(new XSolidBrush(BandBg), Margin, bandTop, w, bandH);
+
+        double y = bandTop + 4;
+        double xLeft = Margin + FooterInset;
         double xRight = Margin + w * 0.62;
+        double rightW = w * 0.38 - FooterInset;
 
         string[] left =
         {
@@ -525,24 +534,24 @@ public static class PdfReportBuilder
 
         for (int i = 0; i < left.Length; i++)
             gfx.DrawString(left[i], bold, XBrushes.Black,
-                new XRect(Margin, y + i * FooterPitch, w * 0.6, 10), XStringFormats.TopLeft);
+                new XRect(xLeft, y + i * FooterPitch, w * 0.6, 10), XStringFormats.TopLeft);
         for (int i = 0; i < right.Length; i++)
             gfx.DrawString(right[i], bold, XBrushes.Black,
-                new XRect(xRight, y + i * FooterPitch, w * 0.38, 10), XStringFormats.TopLeft);
+                new XRect(xRight, y + i * FooterPitch, rightW, 10), XStringFormats.TopLeft);
 
         // Which program version produced this report.
         gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit}", plain, XBrushes.Black,
-            new XRect(xRight, y + 3 * FooterPitch, w * 0.38, 10), XStringFormats.TopRight);
+            new XRect(xRight, y + 3 * FooterPitch, rightW, 10), XStringFormats.TopRight);
 
-        DrawPageNumber(cur);
+        DrawPageNumber(cur, FooterInset);
     }
 
-    /// <summary>"Seite n" at the right end of the last footer line.</summary>
-    private static void DrawPageNumber(PageCursor cur)
+    /// <summary>"Seite n" at the right end of the last footer line; inset is the distance from the right margin.</summary>
+    private static void DrawPageNumber(PageCursor cur, double inset = 0)
     {
-        double y = cur.Page.Height.Point - FooterReserve + 4 + 4 * FooterPitch;
+        double y = cur.Page.Height.Point - FooterReserve + 6 + 4 * FooterPitch;
         cur.Gfx.DrawString($"Seite {cur.PageNumber}", new XFont("Segoe UI", 7.5, XFontStyleEx.Bold), XBrushes.Black,
-            new XRect(Margin, y, cur.ContentWidth, 10), XStringFormats.TopRight);
+            new XRect(Margin, y, cur.ContentWidth - inset, 10), XStringFormats.TopRight);
     }
 
     private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? "Nicht gesetzt" : value;
