@@ -26,10 +26,14 @@ public static class PdfReportBuilder
 
     static PdfReportBuilder()
     {
-        // PdfSharp 6 does not resolve system fonts by default; let it use the
-        // Windows font store so "Segoe UI" (and fallbacks) are available.
-        try { PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true; }
-        catch { /* older/newer PdfSharp without this switch */ }
+        // PdfSharp 6 does not resolve system fonts by default; install a resolver
+        // that serves the Windows fonts so "Segoe UI" (and fallbacks) are available.
+        try
+        {
+            if (PdfSharp.Fonts.GlobalFontSettings.FontResolver is null)
+                PdfSharp.Fonts.GlobalFontSettings.FontResolver = new WindowsFontResolver();
+        }
+        catch { /* already set elsewhere */ }
     }
 
     public static void Build(IReadOnlyList<TestRecord> records, string outputPath,
