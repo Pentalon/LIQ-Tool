@@ -55,6 +55,24 @@ public static class SweepMath
     };
 
     /// <summary>
+    /// One-line reading aid for a parameter family: what the dB value means
+    /// and whether a high or a low value is the good one.
+    /// </summary>
+    public static string KindHint(ParamKind kind) => kind switch
+    {
+        ParamKind.InsertionLoss =>
+            "Insertion Loss (Einfügedämpfung): wie stark das Nutzsignal auf dem Weg gedämpft wird. " +
+            "Gut ist ein niedriger Wert.",
+        ParamKind.ReturnLoss =>
+            "Return Loss (Rückflussdämpfung): wie stark Reflexionen gedämpft sind. " +
+            "Gut ist ein hoher Wert.",
+        ParamKind.Next =>
+            "NEXT (Nahnebensprechen): wie stark das Übersprechen vom Nachbarpaar gedämpft ankommt. " +
+            "Gut ist ein hoher Wert.",
+        _ => ""
+    };
+
+    /// <summary>
     /// Turn the digits of a parameter name into a readable pair label:
     /// "12" -> "1,2"; "1236" -> "1,2-3,6".
     /// </summary>

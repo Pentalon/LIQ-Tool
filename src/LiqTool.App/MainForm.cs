@@ -101,8 +101,13 @@ public sealed class MainForm : Form
         _tabs.Dock = DockStyle.Fill;
         _tabs.Padding = new Point(14, 4);
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;   // needed to grey out a tab caption
+        _tabs.ShowToolTips = true;
         foreach (var kind in TabKinds)
-            _tabs.TabPages.Add(new TabPage(SweepMath.KindLabel(kind)));
+            _tabs.TabPages.Add(new TabPage(SweepMath.KindLabel(kind))
+            {
+                // shown when hovering the tab caption: meaning of the value and which direction is good
+                ToolTipText = SweepMath.KindHint(kind)
+            });
         _tabs.TabPages[0].Controls.Add(_plot);
         _tabs.DrawItem += DrawTabHeader;
         _tabs.Selecting += (_, e) =>
