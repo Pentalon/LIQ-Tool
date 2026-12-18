@@ -63,7 +63,9 @@ public static class CsvExporter
         string[] head =
         {
             "CableId", "Result", "Standard", "Date", "Length_m", "Length_ft",
-            "NVP", "OverallDelay_ns", "Temperature_C", "SelectedRate", "HasCurves"
+            "NVP", "OverallDelay_ns", "Temperature_C", "SelectedRate", "HasCurves",
+            // appended after the original columns; a field that is not set stays empty
+            "Project", "Site", "Building", "Floor", "Room", "Rack", "Patch"
         };
         sb.AppendLine(string.Join(Separator, head));
 
@@ -81,7 +83,14 @@ public static class CsvExporter
                 F(r.OverallDelayNs),
                 r.TemperatureC.HasValue ? F(r.TemperatureC.Value) : "",
                 Esc(r.SelectedRate ?? ""),
-                r.HasSweeps ? "yes" : "no"
+                r.HasSweeps ? "yes" : "no",
+                Esc(r.Project ?? ""),
+                Esc(r.Site ?? ""),
+                Esc(r.Building ?? ""),
+                Esc(r.Floor ?? ""),
+                Esc(r.Room ?? ""),
+                Esc(r.Rack ?? ""),
+                Esc(r.Patch ?? "")
             };
             sb.AppendLine(string.Join(Separator, row));
         }

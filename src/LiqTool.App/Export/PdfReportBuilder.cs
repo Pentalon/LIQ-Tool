@@ -242,7 +242,7 @@ public static class PdfReportBuilder
     {
         var groups = PlotBuilder.GroupsInRecord(rec);
         double w = cur.ContentWidth;
-        const double plotH = 120;
+        const double plotH = 125;
 
         if (groups.Count == 0)
         {
@@ -329,8 +329,8 @@ public static class PdfReportBuilder
 
     /// <summary>
     /// Data rates as two blocks side by side (first half of the rates left, second half right),
-    /// each with rate, status and failure reason. Half the height of a single list, which
-    /// leaves the room to the plots. The selected rate is named as "Grenze" in the header band.
+    /// each with rate, status and failure reason; no title row, the column heads say what it is.
+    /// Kept low to leave the room to the plots. The selected rate is named as "Grenze" in the header band.
     /// </summary>
     private static void DrawRateTable(PageCursor cur, TestRecord rec)
     {
@@ -340,7 +340,7 @@ public static class PdfReportBuilder
         double w = cur.ContentWidth;
         const double th = 14;
         int rows = (n + 1) / 2;
-        double boxH = 3 + th * (rows + 2) + 3;   // title row + header row + rows
+        double boxH = 3 + th * (rows + 1) + 3;   // header row + rows
         cur.EnsureSpace(boxH + 4);
 
         var gfx = cur.Gfx;
@@ -349,9 +349,6 @@ public static class PdfReportBuilder
 
         gfx.DrawRectangle(new XPen(BoxBorder, 0.75), Margin, cur.Y, w, boxH);
         double y = cur.Y + 3;
-
-        gfx.DrawString("Datenraten", lbl, XBrushes.Black, new XRect(Margin + 8, y, w, th), XStringFormats.CenterLeft);
-        y += th;
 
         double half = (w - 16) / 2;                              // width of one block
         double c1 = half * 0.30, c2 = half * 0.35, c3 = half * 0.35;
