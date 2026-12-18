@@ -553,13 +553,69 @@ public sealed class MainForm : Form
     private void ExportPdfAll()
     {
         if (_records.Count == 0) return;
-        using var dlg = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = "LinkIQ-Report.pdf" };
+        bool split = _settings.SplitPdfPerTest;
+        using var dlg = new SaveFileDialog
+        {
+            Filter = "PDF (*.pdf)|*.pdf",
+            FileName = "LinkIQ-Report.pdf",
+            // When splitting, the chosen name is only the stem of the numbered files,
+            // so the dialog's own overwrite question would ask about the wrong file.
+            OverwritePrompt = !split,
+            Title = split ? "Basisname für die nummerierten PDF-Dateien" : "PDF speichern"
+        };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        if (split)
+        {
+            ExportPdfSplit(dlg.FileName);
+            return;
+        }
+
         Guard(() =>
         {
             PdfReportBuilder.Build(_records, dlg.FileName, _settings.ReportTitle,
                 _settings.IncludeOverviewPages, SourceName());
             Done(dlg.FileName);
+        });
+    }
+
+    /// <summary>
+    /// One PDF per test, in the order of the list: "&lt;chosen name&gt;-001.pdf", "-002.pdf", …
+    /// Each file holds that one test only (no overview or statistics page).
+    /// </summary>
+    private void ExportPdfSplit(string chosenPath)
+    {
+        string dir = Path.GetDirectoryName(chosenPath) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(chosenPath);
+        int digits = Math.Max(3, _records.Count.ToString().Length);
+
+        var targets = new List<string>();
+        for (int i = 0; i < _records.Count; i++)
+            targets.Add(Path.Combine(dir, stem + "-" + (i + 1).ToString().PadLeft(digits, '0') + ".pdf"));
+
+        int existing = targets.Count(t => File.Exists(t));
+        if (existing > 0 &&
+            MessageBox.Show(this,
+                $"{existing} der {targets.Count} Zieldateien sind bereits vorhanden.\n\nÜberschreiben?",
+                "Dateien vorhanden", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        Guard(() =>
+        {
+            for (int i = 0; i < _records.Count; i++)
+                PdfReportBuilder.Build(new[] { _records[i] }, targets[i], _settings.ReportTitle, false, SourceName());
+
+            _statusLabel.Text = $"{targets.Count} PDF-Dateien gespeichert in {dir}";
+            string range = targets.Count == 1
+                ? Path.GetFileName(targets[0])
+                : Path.GetFileName(targets[0]) + " … " + Path.GetFileName(targets[targets.Count - 1]);
+            if (MessageBox.Show(this,
+                    $"{targets.Count} PDF-Dateien gespeichert:\n{range}\n\nin {dir}\n\nOrdner öffnen?",
+                    "Fertig", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true }); }
+                catch { /* ignore */ }
+            }
         });
     }
 

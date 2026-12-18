@@ -16,6 +16,12 @@ public sealed class AppSettings
     /// <summary>Show the "open .flw" dialog right after the program has started.</summary>
     public bool OpenFileDialogOnStart { get; set; } = true;
 
+    /// <summary>
+    /// "PDF — alle Tests": false = all reports in one file; true = one file per test,
+    /// numbered at the end of the name (Name-001.pdf, Name-002.pdf, …).
+    /// </summary>
+    public bool SplitPdfPerTest { get; set; } = false;
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "LIQ-Tool", "settings.json");
