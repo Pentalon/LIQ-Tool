@@ -10,6 +10,9 @@
     <AssemblyName>LIQ-Tool</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>NU1701</NoWarn>
+    <!-- Single-file publish: also pack the native libraries (SkiaSharp, HarfBuzz, SQLite)
+         into the exe; they are extracted to a temp folder at start. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>
