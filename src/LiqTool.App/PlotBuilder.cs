@@ -17,12 +17,14 @@ public static class PlotBuilder
     };
 
     /// <summary>
-    /// Signal bandwidth of the multi-gigabit rates, drawn as vertical markers:
+    /// Signal bandwidth of the data rates (half the symbol rate), drawn as vertical markers:
+    /// 100BASE-TX 31.25 MHz (fundamental of the MLT-3 signal), 1000BASE-T 62.5 MHz,
     /// 2.5GBASE-T 100 MHz, 5GBASE-T 200 MHz, 10GBASE-T 400 MHz.
+    /// 10BASE-T (10 MHz) is left out: it would sit on the left edge of a 0–420 MHz axis.
     /// </summary>
     private static readonly (double Mhz, string Label)[] RateMarkers =
     {
-        (100, "2.5G"), (200, "5G"), (400, "10G")
+        (31.25, "100M"), (62.5, "1G"), (100, "2.5G"), (200, "5G"), (400, "10G")
     };
 
     /// <summary>Parameter families present in a record, in display order.</summary>
