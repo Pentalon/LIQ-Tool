@@ -55,6 +55,12 @@ public static class SweepMath
     };
 
     /// <summary>
+    /// True if a higher dB value is the better one (RL, NEXT, ACR); false for
+    /// insertion loss, where less attenuation is better.
+    /// </summary>
+    public static bool HigherIsBetter(ParamKind kind) => kind != ParamKind.InsertionLoss;
+
+    /// <summary>
     /// One-line reading aid for a parameter family: what the dB value means
     /// and whether a high or a low value is the good one.
     /// </summary>

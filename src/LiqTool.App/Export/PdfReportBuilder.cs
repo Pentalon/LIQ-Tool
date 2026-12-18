@@ -252,11 +252,14 @@ public static class PdfReportBuilder
         {
             cur.EnsureSpace(plotH);
             string png = Path.Combine(tmpDir, $"plot_{kind}_{Guid.NewGuid():N}.png");
-            PlotBuilder.RenderPng(rec, kind, png, (int)(w * 1.6), (int)(plotH * 1.6));
+            double imgW = w - HintStripW;   // strip at the right for the "besser" arrow
+            PlotBuilder.RenderPng(rec, kind, png, (int)(imgW * 1.6), (int)(plotH * 1.6));
             try
             {
                 using var img = XImage.FromFile(png);
-                cur.Gfx.DrawImage(img, Margin, cur.Y, w, plotH);
+                cur.Gfx.DrawImage(img, Margin, cur.Y, imgW, plotH);
+                DrawBetterHint(cur.Gfx, Margin + imgW + HintStripW / 2, cur.Y + plotH / 2 - 2,
+                    SweepMath.HigherIsBetter(kind));
                 // Unit of the frequency axis, left of the plot at tick-label height.
                 cur.Gfx.DrawString("MHz", new XFont("Segoe UI", 7, XFontStyleEx.Regular), XBrushes.Black,
                     new XRect(Margin + 10, cur.Y + plotH - 12, 30, 10), XStringFormats.TopLeft);
@@ -264,6 +267,59 @@ public static class PdfReportBuilder
             catch { /* ignore */ }
             cur.Advance(plotH + 4);
         }
+    }
+
+    private const double HintStripW = 16;
+
+    /// <summary>
+    /// Reading aid right of a plot: the word "besser" written vertically plus an
+    /// arrow pointing up (higher value is better) or down (lower value is better).
+    /// (cx, cy) is the centre of the whole mark.
+    /// </summary>
+    private static void DrawBetterHint(XGraphics gfx, double cx, double cy, bool up)
+    {
+        const double arrowLen = 22, textLen = 28, gap = 4;
+        const double headW = 6, headH = 7;
+        double total = arrowLen + gap + textLen;
+        double top = cy - total / 2;
+
+        var color = XColor.FromArgb(0x40, 0x40, 0x40);
+        var brush = new XSolidBrush(color);
+        var pen = new XPen(color, 1.2);
+
+        // arrow on the side it points to: above the word for "up", below it for "down"
+        double arrowTop = up ? top : top + textLen + gap;
+        double textCy = up ? top + arrowLen + gap + textLen / 2 : top + textLen / 2;
+
+        if (up)
+        {
+            gfx.DrawLine(pen, cx, arrowTop + headH - 1, cx, arrowTop + arrowLen);
+            gfx.DrawPolygon(brush, new[]
+            {
+                new XPoint(cx, arrowTop),
+                new XPoint(cx - headW / 2, arrowTop + headH),
+                new XPoint(cx + headW / 2, arrowTop + headH)
+            }, XFillMode.Winding);
+        }
+        else
+        {
+            double tip = arrowTop + arrowLen;
+            gfx.DrawLine(pen, cx, arrowTop, cx, tip - headH + 1);
+            gfx.DrawPolygon(brush, new[]
+            {
+                new XPoint(cx, tip),
+                new XPoint(cx - headW / 2, tip - headH),
+                new XPoint(cx + headW / 2, tip - headH)
+            }, XFillMode.Winding);
+        }
+
+        // the word, rotated to read bottom-to-top like the axis label on the left
+        var state = gfx.Save();
+        gfx.TranslateTransform(cx, textCy);
+        gfx.RotateTransform(-90);
+        gfx.DrawString("besser", new XFont("Segoe UI", 8, XFontStyleEx.Bold), brush,
+            new XRect(-textLen / 2, -6, textLen, 12), XStringFormats.Center);
+        gfx.Restore(state);
     }
 
     private static void DrawRateTable(PageCursor cur, TestRecord rec)
