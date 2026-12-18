@@ -24,6 +24,14 @@ public static class PdfReportBuilder
 
     private const double Margin = 36;
 
+    static PdfReportBuilder()
+    {
+        // PdfSharp 6 does not resolve system fonts by default; let it use the
+        // Windows font store so "Segoe UI" (and fallbacks) are available.
+        try { PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true; }
+        catch { /* older/newer PdfSharp without this switch */ }
+    }
+
     public static void Build(IReadOnlyList<TestRecord> records, string outputPath,
         string reportTitle, bool includeOverview, string sourceName)
     {
