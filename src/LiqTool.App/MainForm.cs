@@ -103,11 +103,12 @@ public sealed class MainForm : Form
         // reading aid right of the plot: arrow up/down plus the word "besser"
         _hint.Dock = DockStyle.Right;
         _hint.Width = 28;
-        _hint.BackColor = Color.White;
+        _hint.BackColor = SystemColors.Control;   // same grey as the area around the plot
         _hint.Paint += PaintHint;
         _hint.Resize += (_, _) => _hint.Invalidate();
 
         _plotHost.Dock = DockStyle.Fill;
+        _plotHost.BackColor = SystemColors.Control;
         _plotHost.Controls.Add(_plot);   // fill, added first
         _plotHost.Controls.Add(_hint);
 
