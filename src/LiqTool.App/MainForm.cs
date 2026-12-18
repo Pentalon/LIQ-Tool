@@ -49,6 +49,7 @@ public sealed class MainForm : Form
         Width = 1200;
         Height = 900;   // room for the details block, Belegungsplan and the list of tests
         StartPosition = FormStartPosition.CenterScreen;
+        RestoreWindowPlacement();
         Icon = LoadAppIcon() ?? Icon;
 
         // Add the fill control first, status next, menu last: WinForms docks the
@@ -307,6 +308,47 @@ public sealed class MainForm : Form
 
     private static DataGridViewTextBoxColumn Col(string header, int fillWeight) =>
         new() { HeaderText = header, FillWeight = fillWeight, SortMode = DataGridViewColumnSortMode.NotSortable };
+
+    /// <summary>
+    /// Puts the window where it was when the program was closed last. Falls back to the
+    /// centred default if nothing is saved or the saved place is on a screen that is gone.
+    /// </summary>
+    private void RestoreWindowPlacement()
+    {
+        var s = _settings;
+        if (s.WindowX is int x && s.WindowY is int y &&
+            s.WindowWidth is int w && s.WindowHeight is int h && w >= 400 && h >= 300)
+        {
+            var saved = new Rectangle(x, y, w, h);
+            // usable only if a graspable part of it lies on a screen connected right now
+            bool onScreen = Screen.AllScreens.Any(screen =>
+            {
+                var part = Rectangle.Intersect(screen.WorkingArea, saved);
+                return part.Width >= 120 && part.Height >= 80;
+            });
+            if (onScreen)
+            {
+                StartPosition = FormStartPosition.Manual;
+                Bounds = saved;
+            }
+        }
+        if (s.WindowMaximized) WindowState = FormWindowState.Maximized;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+
+        // For a maximized or minimized window, RestoreBounds is its normal size and place.
+        var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        _settings.WindowX = bounds.X;
+        _settings.WindowY = bounds.Y;
+        _settings.WindowWidth = bounds.Width;
+        _settings.WindowHeight = bounds.Height;
+        _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
+        _settings.Save();
+    }
 
     protected override void OnShown(EventArgs e)
     {

@@ -29,6 +29,14 @@ public sealed class AppSettings
     /// </summary>
     public bool CurvesOnTwoPages { get; set; } = false;
 
+    // Main window as it was when the program was closed last (normal, i.e. not maximized, bounds).
+    // null = never saved, the program then starts centred at its default size.
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public int? WindowWidth { get; set; }
+    public int? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "LIQ-Tool", "settings.json");
