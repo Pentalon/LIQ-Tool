@@ -13,6 +13,9 @@ public sealed class AppSettings
     /// <summary>Heading shown in place of the Fluke logo in the report.</summary>
     public string ReportTitle { get; set; } = "Kabeltest-Bericht";
 
+    /// <summary>Show the "open .flw" dialog right after the program has started.</summary>
+    public bool OpenFileDialogOnStart { get; set; } = true;
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "LIQ-Tool", "settings.json");

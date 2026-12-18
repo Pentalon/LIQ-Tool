@@ -312,6 +312,10 @@ public sealed class MainForm : Form
         // Set splitter positions once the controls have a real size.
         TrySetSplitter(_scMain, 330);
         TrySetSplitter(_scRight, 460);
+
+        // Queued instead of called directly, so the main window is drawn before the dialog opens.
+        if (_settings.OpenFileDialogOnStart)
+            BeginInvoke((MethodInvoker)OpenFlw);
     }
 
     private static void TrySetSplitter(SplitContainer sc, int distance)
