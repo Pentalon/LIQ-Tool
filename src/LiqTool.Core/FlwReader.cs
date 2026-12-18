@@ -143,9 +143,16 @@ public static class FlwReader
         string? sw = GetString(si, "swVersion");
         if (!string.IsNullOrEmpty(sw))
         {
-            rec.SwVersion = (TryProp(si, "swBuild", out var b) && b.ValueKind == JsonValueKind.Number)
-                ? $"{sw} Build {b.GetInt32()}"
-                : sw;
+            // swBuild is stored as a string ("3"); accept a number as well.
+            string? build = null;
+            if (TryProp(si, "swBuild", out var b))
+                build = b.ValueKind switch
+                {
+                    JsonValueKind.String => b.GetString(),
+                    JsonValueKind.Number => b.GetRawText(),
+                    _ => null
+                };
+            rec.SwVersion = string.IsNullOrWhiteSpace(build) ? sw : $"{sw} Build {build}";
         }
     }
 

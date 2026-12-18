@@ -226,7 +226,9 @@ public static class PdfReportBuilder
         foreach (var lp in rec.LengthPairs)
         {
             gfx.DrawString(lp.PairLabel, txt, XBrushes.Black, new XRect(x + 6, ty, c1, 13), XStringFormats.TopLeft);
-            gfx.DrawString(lp.LengthText, txt, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
+            // Format from the raw value: the stored string uses whatever decimal
+            // separator was set on the tester at test time ("10.0" vs "10,0").
+            gfx.DrawString(Fmt(lp.LengthRawM), txt, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
             ty += 14;
         }
     }
@@ -296,7 +298,7 @@ public static class PdfReportBuilder
         foreach (var g in rec.RateGrades)
         {
             if (r % 2 == 1) gfx.DrawRectangle(new XSolidBrush(RowAlt), Margin + 4, y, w - 8, th);
-            gfx.DrawString(g.DisplayRate, txt, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
+            gfx.DrawString(RateText(g.DisplayRate), txt, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
             if (g.Selected)
                 gfx.DrawString("\u25CB", txt, XBrushes.Black, new XRect(Margin + 8 + c1, y, c2, th), XStringFormats.CenterLeft);
 
@@ -404,6 +406,7 @@ public static class PdfReportBuilder
             ("Anzahl der Berichte:", records.Count.ToString()),
             ("Zahl der Fehlerfrei-Berichte:", pass.ToString()),
             ("Zahl der Fehler-Berichte:", fail.ToString()),
+            ("Warnung: Anzahl der Berichte", "0"),
             ("Nur Dokumentation:", info.ToString())
         };
         var txt = new XFont("Segoe UI", 9.5, XFontStyleEx.Regular);
@@ -456,7 +459,11 @@ public static class PdfReportBuilder
         return $"{pct:0}%";
     }
 
-    private static string Fmt(double v) => v.ToString("0.#", CultureInfo.CurrentCulture);
+    private static string Fmt(double v) => v.ToString("0.0", CultureInfo.CurrentCulture);
+
+    /// <summary>"2.5GBASE-T" -> "2,5GBASE-T" under a comma culture, as LinkWare prints it.</summary>
+    private static string RateText(string displayRate) =>
+        displayRate.Replace("2.5G", 2.5.ToString("0.0", CultureInfo.CurrentCulture) + "G");
 
     /// <summary>Tracks the current page, its graphics and the Y write position.</summary>
     private sealed class PageCursor : IDisposable
