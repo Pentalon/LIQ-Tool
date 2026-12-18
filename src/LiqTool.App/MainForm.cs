@@ -11,6 +11,8 @@ public sealed class MainForm : Form
     private readonly DataGridView _dgvRecords = new();
     private readonly DataGridView _dgvGrades = new();
     private readonly TabControl _tabs = new();
+    private readonly Panel _plotHost = new();   // plot + reading aid; moves to the active tab
+    private readonly Panel _hint = new();       // "besser" arrow right of the plot
     private readonly PictureBox _picWiremap = new();
     private readonly Label _lblWiremap = new();
 
@@ -98,6 +100,17 @@ public sealed class MainForm : Form
 
         _plot.Dock = DockStyle.Fill;
 
+        // reading aid right of the plot: arrow up/down plus the word "besser"
+        _hint.Dock = DockStyle.Right;
+        _hint.Width = 28;
+        _hint.BackColor = Color.White;
+        _hint.Paint += PaintHint;
+        _hint.Resize += (_, _) => _hint.Invalidate();
+
+        _plotHost.Dock = DockStyle.Fill;
+        _plotHost.Controls.Add(_plot);   // fill, added first
+        _plotHost.Controls.Add(_hint);
+
         _tabs.Dock = DockStyle.Fill;
         _tabs.Padding = new Point(14, 4);
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;   // needed to grey out a tab caption
@@ -108,7 +121,7 @@ public sealed class MainForm : Form
                 // shown when hovering the tab caption: meaning of the value and which direction is good
                 ToolTipText = SweepMath.KindHint(kind)
             });
-        _tabs.TabPages[0].Controls.Add(_plot);
+        _tabs.TabPages[0].Controls.Add(_plotHost);
         _tabs.DrawItem += DrawTabHeader;
         _tabs.Selecting += (_, e) =>
         {
@@ -118,7 +131,7 @@ public sealed class MainForm : Form
         };
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            _tabs.SelectedTab?.Controls.Add(_plot);   // the single plot control moves to the active tab
+            _tabs.SelectedTab?.Controls.Add(_plotHost);   // the single plot (with its hint) moves to the active tab
             RedrawPlot();
         };
 
@@ -184,6 +197,64 @@ public sealed class MainForm : Form
         TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text, e.Font ?? _tabs.Font, e.Bounds,
             available ? SystemColors.ControlText : SystemColors.GrayText,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    /// <summary>
+    /// Same reading aid as in the PDF: the word "besser" written vertically and an
+    /// arrow pointing up (higher value is better) or down (lower value is better).
+    /// </summary>
+    private void PaintHint(object? sender, PaintEventArgs e)
+    {
+        int idx = _tabs.SelectedIndex;
+        if (_current is null || idx < 0 || idx >= TabKinds.Length || !_tabAvailable[idx]) return;
+        bool up = SweepMath.HigherIsBetter(TabKinds[idx]);
+
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+        const float arrowLen = 36, gap = 6, headW = 10, headH = 11;
+        using var font = new Font(Font, FontStyle.Bold);
+        float textLen = g.MeasureString("besser", font).Width;
+        float cx = _hint.ClientSize.Width / 2f;
+        float top = (_hint.ClientSize.Height - (arrowLen + gap + textLen)) / 2f;
+
+        var color = Color.FromArgb(64, 64, 64);
+        using var brush = new SolidBrush(color);
+        using var pen = new Pen(color, 1.6f);
+
+        // arrow on the side it points to: above the word for "up", below it for "down"
+        float arrowTop = up ? top : top + textLen + gap;
+        float textCy = up ? top + arrowLen + gap + textLen / 2 : top + textLen / 2;
+
+        if (up)
+        {
+            g.DrawLine(pen, cx, arrowTop + headH - 1, cx, arrowTop + arrowLen);
+            g.FillPolygon(brush, new[]
+            {
+                new PointF(cx, arrowTop),
+                new PointF(cx - headW / 2, arrowTop + headH),
+                new PointF(cx + headW / 2, arrowTop + headH)
+            });
+        }
+        else
+        {
+            float tip = arrowTop + arrowLen;
+            g.DrawLine(pen, cx, arrowTop, cx, tip - headH + 1);
+            g.FillPolygon(brush, new[]
+            {
+                new PointF(cx, tip),
+                new PointF(cx - headW / 2, tip - headH),
+                new PointF(cx + headW / 2, tip - headH)
+            });
+        }
+
+        // the word, rotated to read bottom-to-top like the axis label on the left
+        var state = g.Save();
+        g.TranslateTransform(cx, textCy);
+        g.RotateTransform(-90);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString("besser", font, brush, 0, 0, sf);
+        g.Restore(state);
     }
 
     private static DataGridViewTextBoxColumn Col(string header, int fillWeight) =>
@@ -347,6 +418,7 @@ public sealed class MainForm : Form
 
     private void RedrawPlot()
     {
+        _hint.Invalidate();   // arrow direction depends on the active tab
         int idx = _tabs.SelectedIndex;
         if (_current is null || idx < 0 || idx >= TabKinds.Length || !_tabAvailable[idx])
         {
