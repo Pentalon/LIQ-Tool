@@ -123,6 +123,14 @@ public sealed class TestRecord
     public string? Pinout { get; init; }          // "T568A"
     public string? Project { get; init; }
 
+    // --- location of the link, from the Records table (null = not set in LinkWare / on the tester) ---
+    public string? Site { get; init; }        // "Ort"
+    public string? Building { get; init; }    // "Gebäude"
+    public string? Floor { get; init; }       // "Stockwerk"
+    public string? Room { get; init; }        // "Raum"
+    public string? Rack { get; init; }
+    public string? Patch { get; init; }
+
     public List<LengthPair> LengthPairs { get; } = new();
     public List<PairDelay> PairDelays { get; } = new();
     public List<RateGrade> RateGrades { get; } = new();

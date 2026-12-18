@@ -28,10 +28,23 @@ public static class FlwReader
         using var con = new SqliteConnection(csb.ToString());
         con.Open();
 
+        // Project and location columns: read them where the file has them, so a file
+        // from a LinkWare version without one of these columns still loads.
+        var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var info = con.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(Records)";
+            using var ir = info.ExecuteReader();
+            while (ir.Read()) have.Add(ir.GetString(1));
+        }
+        string Col(string name) => have.Contains(name) ? "r." + name : "NULL";
+
         using var cmd = con.CreateCommand();
-        cmd.CommandText = @"
+        cmd.CommandText = $@"
             SELECT r.CableId, r.CableIdLong, r.TimeSpan, r.TestStatus, r.Standard,
-                   r.Operator, r.TesterType, r.UUID, r.LengthM, r.LengthF, d.BinRec
+                   r.Operator, r.TesterType, r.UUID, r.LengthM, r.LengthF, d.BinRec,
+                   {Col("Project")}, {Col("Site")}, {Col("Building")}, {Col("Floor")},
+                   {Col("Room")}, {Col("Rack")}, {Col("Patch")}
             FROM Records r
             LEFT JOIN RecordData d ON r.Hash = d.Hash
             WHERE r.Deleted IS NULL
@@ -80,7 +93,14 @@ public static class FlwReader
             LengthF = lengthF,
             Operator = op,
             TesterType = testerType,
-            Uuid = uuid
+            Uuid = uuid,
+            Project = LocationText(rd, 11),
+            Site = LocationText(rd, 12),
+            Building = LocationText(rd, 13),
+            Floor = LocationText(rd, 14),
+            Room = LocationText(rd, 15),
+            Rack = LocationText(rd, 16),
+            Patch = LocationText(rd, 17)
         };
 
         if (blob is { Length: > 0 })
@@ -90,6 +110,14 @@ public static class FlwReader
         }
 
         return rec.ToRecord();
+    }
+
+    /// <summary>Text of a project/location column; LinkWare stores "NOT-SET" for an empty field.</summary>
+    private static string? LocationText(SqliteDataReader rd, int index)
+    {
+        if (rd.IsDBNull(index)) return null;
+        string s = rd.GetString(index).Trim();
+        return s.Length == 0 || s.Equals("NOT-SET", StringComparison.OrdinalIgnoreCase) ? null : s;
     }
 
     // ------- JSON blob parsing -------
@@ -169,7 +197,7 @@ public static class FlwReader
         if (TryProp(s, "saveAsDefaults", out var sd))
         {
             string? pn = GetString(sd, "projectName");
-            if (!string.IsNullOrWhiteSpace(pn)) rec.Project = pn;
+            if (string.IsNullOrWhiteSpace(rec.Project) && !string.IsNullOrWhiteSpace(pn)) rec.Project = pn;
         }
     }
 
@@ -487,6 +515,12 @@ public static class FlwReader
         public string? CrossoversAllowed;
         public string? Pinout;
         public string? Project;
+        public string? Site;
+        public string? Building;
+        public string? Floor;
+        public string? Room;
+        public string? Rack;
+        public string? Patch;
         public List<LengthPair> LengthPairs { get; } = new();
         public List<PairDelay> PairDelays { get; } = new();
         public List<RateGrade> RateGrades { get; } = new();
@@ -522,7 +556,13 @@ public static class FlwReader
                 ShieldTest = ShieldTest,
                 CrossoversAllowed = CrossoversAllowed,
                 Pinout = Pinout,
-                Project = Project
+                Project = Project,
+                Site = Site,
+                Building = Building,
+                Floor = Floor,
+                Room = Room,
+                Rack = Rack,
+                Patch = Patch
             };
             r.LengthPairs.AddRange(LengthPairs);
             r.PairDelays.AddRange(PairDelays);

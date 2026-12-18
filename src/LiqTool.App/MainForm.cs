@@ -22,7 +22,9 @@ public sealed class MainForm : Form
     {
         "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
         "Laufzeit", "Temperatur",
-        "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Seriennummer", "Software-Version"
+        "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Seriennummer", "Software-Version",
+        // project and location of the link, as in the footer of the report
+        "Projekt", "Ort", "Gebäude", "Stockwerk", "Raum", "Rack", "Patch"
     };
     private readonly Label _lblWiremap = new();
 
@@ -45,7 +47,7 @@ public sealed class MainForm : Form
     {
         Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} — LinkIQ Rohdaten-Auswertung";
         Width = 1200;
-        Height = 780;
+        Height = 900;   // room for the details block, Belegungsplan and the list of tests
         StartPosition = FormStartPosition.CenterScreen;
         Icon = LoadAppIcon() ?? Icon;
 
@@ -449,7 +451,16 @@ public sealed class MainForm : Form
         Set("Pinbelegung", r.Pinout);
         Set("Seriennummer", r.SerialNumber);
         Set("Software-Version", r.SwVersion);
+        Set("Projekt", OrNotSet(r.Project));
+        Set("Ort", OrNotSet(r.Site));
+        Set("Gebäude", OrNotSet(r.Building));
+        Set("Stockwerk", OrNotSet(r.Floor));
+        Set("Raum", OrNotSet(r.Room));
+        Set("Rack", OrNotSet(r.Rack));
+        Set("Patch", OrNotSet(r.Patch));
     }
+
+    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? "Nicht gesetzt" : value;
 
     private void ShowWiremap()
     {

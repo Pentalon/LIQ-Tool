@@ -24,6 +24,10 @@ public static class PdfReportBuilder
 
     private const double Margin = 36;
 
+    /// <summary>Height kept free at the bottom of every page for the footer (five lines).</summary>
+    private const double FooterReserve = 66;
+    private const double FooterPitch = 9;
+
     static PdfReportBuilder()
     {
         // PdfSharp 6 does not resolve system fonts by default; install a resolver
@@ -66,7 +70,7 @@ public static class PdfReportBuilder
                         RenderCableRecord(cur, rec, tmpDir);
                     else
                         RenderInfoRecord(cur, rec);
-                    DrawFooter(cur, rec, reportTitle, sourceName);
+                    DrawFooter(cur, rec, sourceName);
                 }
             }
             doc.Save(outputPath);
@@ -237,7 +241,7 @@ public static class PdfReportBuilder
     {
         var groups = PlotBuilder.GroupsInRecord(rec);
         double w = cur.ContentWidth;
-        const double plotH = 112;
+        const double plotH = 107;
 
         if (groups.Count == 0)
         {
@@ -387,10 +391,9 @@ public static class PdfReportBuilder
     {
         using var cur = new PageCursor(doc);
         DrawHeading(cur, title);
-        var gfx = cur.Gfx;
         double w = cur.ContentWidth;
 
-        gfx.DrawString(sourceName, new XFont("Segoe UI", 10, XFontStyleEx.Bold), XBrushes.Black,
+        cur.Gfx.DrawString(sourceName, new XFont("Segoe UI", 10, XFontStyleEx.Bold), XBrushes.Black,
             new XRect(Margin, cur.Y, w, 16), XStringFormats.TopLeft);
         cur.Advance(22);
 
@@ -405,18 +408,24 @@ public static class PdfReportBuilder
             double cx = Margin;
             for (int i = 0; i < head.Length; i++)
             {
-                gfx.DrawString(head[i], lbl, XBrushes.Black, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
+                cur.Gfx.DrawString(head[i], lbl, XBrushes.Black, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
                 cx += cw[i];
             }
             cur.Advance(th);
-            gfx.DrawLine(new XPen(BoxBorder, 0.5), Margin, cur.Y, Margin + w, cur.Y);
+            cur.Gfx.DrawLine(new XPen(BoxBorder, 0.5), Margin, cur.Y, Margin + w, cur.Y);
             cur.Advance(3);
         }
         Header();
 
         foreach (var rec in records)
         {
-            if (cur.Y + th > cur.BottomLimit) { cur.NewPage(); DrawHeading(cur, title); Header(); }
+            if (cur.Y + th > cur.BottomLimit)
+            {
+                DrawPageNumber(cur);
+                cur.NewPage();
+                DrawHeading(cur, title);
+                Header();
+            }
             double cx = Margin;
             string[] cells =
             {
@@ -432,11 +441,12 @@ public static class PdfReportBuilder
                 XBrush b = (i == 1)
                     ? new XSolidBrush(ResultColor(rec.Result))
                     : XBrushes.Black;
-                gfx.DrawString(cells[i], i == 1 ? lbl : txt, b, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
+                cur.Gfx.DrawString(cells[i], i == 1 ? lbl : txt, b, new XRect(cx, cur.Y, cw[i], th), XStringFormats.CenterLeft);
                 cx += cw[i];
             }
             cur.Advance(th);
         }
+        DrawPageNumber(cur);
     }
 
     private static void RenderStatistics(PdfDocument doc, IReadOnlyList<TestRecord> records,
@@ -472,6 +482,7 @@ public static class PdfReportBuilder
             gfx.DrawString(v, txt, XBrushes.Black, new XRect(Margin + 220, cur.Y, 120, 16), XStringFormats.TopLeft);
             cur.Advance(16);
         }
+        DrawPageNumber(cur);
     }
 
     // ---------------- shared chrome ----------------
@@ -484,24 +495,57 @@ public static class PdfReportBuilder
         cur.Advance(22);
     }
 
-    private static void DrawFooter(PageCursor cur, TestRecord rec, string title, string sourceName)
+    /// <summary>
+    /// Footer in the arrangement of the LinkWare report: project and location of the link on the
+    /// left and in the middle, source file and page number in the last line.
+    /// </summary>
+    private static void DrawFooter(PageCursor cur, TestRecord rec, string sourceName)
     {
         var gfx = cur.Gfx;
         double w = cur.ContentWidth;
-        double y = cur.Page.Height.Point - Margin + 6;
-        var small = new XFont("Segoe UI", 7.5, XFontStyleEx.Regular);
-        var smallB = new XFont("Segoe UI", 8, XFontStyleEx.Bold);
+        double y = cur.Page.Height.Point - FooterReserve + 4;
+        var bold = new XFont("Segoe UI", 7.5, XFontStyleEx.Bold);
+        var plain = new XFont("Segoe UI", 7.5, XFontStyleEx.Regular);
+        double xRight = Margin + w * 0.62;
 
-        gfx.DrawString($"Projekt: {rec.Project ?? "Neues Projekt"}", small, XBrushes.Black,
-            new XRect(Margin, y, w * 0.4, 12), XStringFormats.TopLeft);
-        gfx.DrawString(sourceName, small, XBrushes.Black,
-            new XRect(Margin, y + 10, w * 0.4, 12), XStringFormats.TopLeft);
-        gfx.DrawString(title, smallB, new XSolidBrush(XColor.FromArgb(0x1F, 0x3A, 0x5F)),
-            new XRect(Margin + w * 0.6, y, w * 0.4, 12), XStringFormats.TopRight);
+        string[] left =
+        {
+            $"Projekt: {OrNotSet(rec.Project)}",
+            $"Ort: {OrNotSet(rec.Site)}",
+            $"Stockwerk: {OrNotSet(rec.Floor)}",
+            $"Rack: {OrNotSet(rec.Rack)}",
+            sourceName
+        };
+        string[] right =
+        {
+            $"Gebäude: {OrNotSet(rec.Building)}",
+            $"Raum: {OrNotSet(rec.Room)}",
+            $"Patch: {OrNotSet(rec.Patch)}"
+        };
+
+        for (int i = 0; i < left.Length; i++)
+            gfx.DrawString(left[i], bold, XBrushes.Black,
+                new XRect(Margin, y + i * FooterPitch, w * 0.6, 10), XStringFormats.TopLeft);
+        for (int i = 0; i < right.Length; i++)
+            gfx.DrawString(right[i], bold, XBrushes.Black,
+                new XRect(xRight, y + i * FooterPitch, w * 0.38, 10), XStringFormats.TopLeft);
+
         // Which program version produced this report.
-        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit}", small, XBrushes.Black,
-            new XRect(Margin + w * 0.6, y + 10, w * 0.4, 12), XStringFormats.TopRight);
+        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit}", plain, XBrushes.Black,
+            new XRect(xRight, y + 3 * FooterPitch, w * 0.38, 10), XStringFormats.TopRight);
+
+        DrawPageNumber(cur);
     }
+
+    /// <summary>"Seite n" at the right end of the last footer line.</summary>
+    private static void DrawPageNumber(PageCursor cur)
+    {
+        double y = cur.Page.Height.Point - FooterReserve + 4 + 4 * FooterPitch;
+        cur.Gfx.DrawString($"Seite {cur.PageNumber}", new XFont("Segoe UI", 7.5, XFontStyleEx.Bold), XBrushes.Black,
+            new XRect(Margin, y, cur.ContentWidth, 10), XStringFormats.TopRight);
+    }
+
+    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? "Nicht gesetzt" : value;
 
     // ---------------- helpers ----------------
 
@@ -535,7 +579,10 @@ public static class PdfReportBuilder
         public PageCursor(PdfDocument doc) { _doc = doc; NewPage(); }
 
         public double ContentWidth => Page.Width.Point - 2 * Margin;
-        public double BottomLimit => Page.Height.Point - Margin - 6;
+        public double BottomLimit => Page.Height.Point - FooterReserve;
+
+        /// <summary>Number of the page being drawn (it is always the last one of the document).</summary>
+        public int PageNumber => _doc.PageCount;
 
         public void Advance(double dy) => Y += dy;
         public void SetY(double y) => Y = y;
