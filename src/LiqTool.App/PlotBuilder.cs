@@ -16,6 +16,15 @@ public static class PlotBuilder
         "#9467bd", "#8c564b", "#e377c2", "#17becf"
     };
 
+    /// <summary>
+    /// Signal bandwidth of the multi-gigabit rates, drawn as vertical markers:
+    /// 2.5GBASE-T 100 MHz, 5GBASE-T 200 MHz, 10GBASE-T 400 MHz.
+    /// </summary>
+    private static readonly (double Mhz, string Label)[] RateMarkers =
+    {
+        (100, "2.5G"), (200, "5G"), (400, "10G")
+    };
+
     /// <summary>Parameter families present in a record, in display order.</summary>
     public static List<ParamKind> GroupsInRecord(TestRecord rec)
     {
@@ -66,6 +75,23 @@ public static class PlotBuilder
         plt.Axes.AutoScale();
         plt.Axes.SetLimitsX(0, xMax);
 
+        // Data-rate markers: dashed line with its label above the data area,
+        // so it collides neither with the legend nor with the tick labels.
+#pragma warning disable CS0618 // Label is marked obsolete in newer ScottPlot versions, but exists in all of them
+        foreach (var (mhz, label) in RateMarkers)
+        {
+            if (mhz > xMax) continue;
+            var vl = plt.Add.VerticalLine(mhz);
+            vl.Color = ScottPlot.Color.FromHex("#7A7A7A");
+            vl.LineWidth = 1;
+            vl.LinePattern = ScottPlot.LinePattern.Dashed;
+            vl.Text = label;
+            vl.Label.FontSize = 10;
+            vl.LabelOppositeAxis = true;
+        }
+#pragma warning restore CS0618
+        plt.Axes.Top.MinimumSize = 18;   // room for the marker labels
+
         if (compact)
         {
             plt.YLabel($"{SweepMath.KindLabel(kind)} (dB)");
@@ -80,6 +106,7 @@ public static class PlotBuilder
             plt.XLabel("Frequenz (MHz)");
             plt.YLabel("Loss (dB)");
             plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
+            plt.Legend.Orientation = ScottPlot.Orientation.Horizontal;
         }
     }
 
