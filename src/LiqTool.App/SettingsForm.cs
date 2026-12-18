@@ -15,6 +15,7 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
         MinimizeBox = false;
+        Icon = MainForm.LoadAppIcon() ?? Icon;
         ClientSize = new Size(440, 170);
 
         var lblTitle = new Label

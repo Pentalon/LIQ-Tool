@@ -47,12 +47,27 @@ public sealed class MainForm : Form
         Width = 1200;
         Height = 780;
         StartPosition = FormStartPosition.CenterScreen;
+        Icon = LoadAppIcon() ?? Icon;
 
         // Add the fill control first, status next, menu last: WinForms docks the
         // most-recently-added edge controls first and lets the fill take the rest.
         BuildLayout();
         BuildMenu();
         UpdateEnabled();
+    }
+
+    /// <summary>The program icon from the embedded resource; null if it cannot be loaded.</summary>
+    internal static Icon? LoadAppIcon()
+    {
+        try
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("LiqTool.App.liq-tool.ico");
+            return stream is null ? null : new Icon(stream);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // ---------- UI construction ----------

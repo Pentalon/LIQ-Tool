@@ -8,6 +8,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <AssemblyName>LIQ-Tool</AssemblyName>
+    <!-- Icon of the .exe (Explorer, taskbar pin). Source drawing: Assets\liq-tool.svg -->
+    <ApplicationIcon>Assets\liq-tool.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>NU1701</NoWarn>
     <!-- Single-file publish: also pack the native libraries (SkiaSharp, HarfBuzz, SQLite)
@@ -20,6 +22,11 @@
     <PackageReference Include="PDFsharp" Version="6.1.1" />
     <!-- Renders the LinkIQ's own wiremap SVG (from the .flw) for the Belegungsplan. -->
     <PackageReference Include="Svg" Version="3.4.7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same icon, embedded so the windows can load every size of it at runtime. -->
+    <EmbeddedResource Include="Assets\liq-tool.ico" LogicalName="LiqTool.App.liq-tool.ico" />
   </ItemGroup>
 
   <ItemGroup>
