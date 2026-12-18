@@ -59,6 +59,13 @@ public static class PlotBuilder
             ci++;
         }
 
+        // Same frequency axis for every family of a record (0 .. highest swept
+        // frequency, 420 MHz on the LinkIQ), so the plots line up for comparison
+        // even where a family has no data at the upper end (e.g. insertion loss).
+        double xMax = rec.Sweeps.Where(s => s.PointCount > 0).Select(s => s.FreqMhz[^1]).DefaultIfEmpty(420).Max();
+        plt.Axes.AutoScale();
+        plt.Axes.SetLimitsX(0, xMax);
+
         if (compact)
         {
             plt.YLabel($"{SweepMath.KindLabel(kind)} (dB)");

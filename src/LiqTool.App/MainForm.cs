@@ -262,7 +262,6 @@ public sealed class MainForm : Form
             return;
         }
         PlotBuilder.Configure(_plot.Plot, _current, gi.Kind);
-        _plot.Plot.Axes.AutoScale();
         _plot.Refresh();
     }
 
