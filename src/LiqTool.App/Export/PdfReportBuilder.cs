@@ -41,7 +41,7 @@ public static class PdfReportBuilder
     {
         using var doc = new PdfDocument();
         doc.Info.Title = reportTitle;
-        doc.Info.Creator = "LIQ-Tool";
+        doc.Info.Creator = $"{AppInfo.Name} {AppInfo.VersionWithCommit}";
 
         string tmpDir = Path.Combine(Path.GetTempPath(), "LIQ-Tool_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tmpDir);
@@ -498,6 +498,9 @@ public static class PdfReportBuilder
             new XRect(Margin, y + 10, w * 0.4, 12), XStringFormats.TopLeft);
         gfx.DrawString(title, smallB, new XSolidBrush(XColor.FromArgb(0x1F, 0x3A, 0x5F)),
             new XRect(Margin + w * 0.6, y, w * 0.4, 12), XStringFormats.TopRight);
+        // Which program version produced this report.
+        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit}", small, XBrushes.Black,
+            new XRect(Margin + w * 0.6, y + 10, w * 0.4, 12), XStringFormats.TopRight);
     }
 
     // ---------------- helpers ----------------

@@ -43,7 +43,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "LIQ-Tool — LinkIQ Rohdaten-Auswertung";
+        Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} — LinkIQ Rohdaten-Auswertung";
         Width = 1200;
         Height = 780;
         StartPosition = FormStartPosition.CenterScreen;
@@ -93,6 +93,14 @@ public sealed class MainForm : Form
         var extras = new ToolStripMenuItem("E&xtras");
         extras.DropDownItems.Add("&Einstellungen…", null, (_, _) => OpenSettings());
         menu.Items.Add(extras);
+
+        var help = new ToolStripMenuItem("&Hilfe");
+        help.DropDownItems.Add("&Info…", null, (_, _) =>
+        {
+            using var dlg = new AboutForm();
+            dlg.ShowDialog(this);
+        });
+        menu.Items.Add(help);
 
         MainMenuStrip = menu;
         Controls.Add(menu);

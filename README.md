@@ -32,6 +32,12 @@ NuGet-Pakete (werden beim ersten Build automatisch geholt):
 - `ScottPlot.WinForms` 5.0.47 (MIT)
 - `PDFsharp` 6.1.1 (MIT)
 
+## Version
+
+Die Versionsnummer steht an einer Stelle: `Directory.Build.props`, Eintrag `<Version>` (Schema Haupt.Neben, z. B. `1.0`).
+Das .NET-SDK hängt beim Bauen den Git-Commit an; das Programm zeigt beides als `1.0 (f2695c0)` im Fenstertitel,
+unter `Hilfe` → `Info` und in der PDF-Fußzeile.
+
 ## Build
 
 1. `LIQ-Tool.sln` in **Visual Studio 2026 Community** öffnen.
