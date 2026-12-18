@@ -242,7 +242,7 @@ public static class PdfReportBuilder
     {
         var groups = PlotBuilder.GroupsInRecord(rec);
         double w = cur.ContentWidth;
-        const double plotH = 106;
+        const double plotH = 120;
 
         if (groups.Count == 0)
         {
@@ -327,14 +327,20 @@ public static class PdfReportBuilder
         gfx.Restore(state);
     }
 
+    /// <summary>
+    /// Data rates as two blocks side by side (first half of the rates left, second half right),
+    /// each with rate, status and failure reason. Half the height of a single list, which
+    /// leaves the room to the plots. The selected rate is named as "Grenze" in the header band.
+    /// </summary>
     private static void DrawRateTable(PageCursor cur, TestRecord rec)
     {
-        if (rec.RateGrades.Count == 0) return;
+        int n = rec.RateGrades.Count;
+        if (n == 0) return;
 
         double w = cur.ContentWidth;
         const double th = 14;
-        int n = rec.RateGrades.Count;
-        double boxH = 3 + th * (n + 2) + 3;   // title row + header row + n rows
+        int rows = (n + 1) / 2;
+        double boxH = 3 + th * (rows + 2) + 3;   // title row + header row + rows
         cur.EnsureSpace(boxH + 4);
 
         var gfx = cur.Gfx;
@@ -347,31 +353,47 @@ public static class PdfReportBuilder
         gfx.DrawString("Datenraten", lbl, XBrushes.Black, new XRect(Margin + 8, y, w, th), XStringFormats.CenterLeft);
         y += th;
 
-        double c1 = w * 0.34, c2 = w * 0.18, c3 = w * 0.22, c4 = w * 0.26;
+        double half = (w - 16) / 2;                              // width of one block
+        double c1 = half * 0.30, c2 = half * 0.35, c3 = half * 0.35;
+        double BlockX(int block) => Margin + 8 + block * half;
+
         gfx.DrawRectangle(new XSolidBrush(HeadRow), Margin + 4, y, w - 8, th);
-        gfx.DrawString("Rate", lbl, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
-        gfx.DrawString("Ausgewählt", lbl, XBrushes.Black, new XRect(Margin + 8 + c1, y, c2, th), XStringFormats.CenterLeft);
-        gfx.DrawString("Status", lbl, XBrushes.Black, new XRect(Margin + 8 + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
-        gfx.DrawString("Grund für Fehler", lbl, XBrushes.Black, new XRect(Margin + 8 + c1 + c2 + c3, y, c4, th), XStringFormats.CenterLeft);
+        for (int block = 0; block < 2; block++)
+        {
+            double x = BlockX(block);
+            gfx.DrawString("Rate", lbl, XBrushes.Black, new XRect(x, y, c1, th), XStringFormats.CenterLeft);
+            gfx.DrawString("Status", lbl, XBrushes.Black, new XRect(x + c1, y, c2, th), XStringFormats.CenterLeft);
+            gfx.DrawString("Grund für Fehler", lbl, XBrushes.Black, new XRect(x + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
+        }
         y += th;
 
-        int r = 0;
-        foreach (var g in rec.RateGrades)
+        double rowsTop = y;
+        for (int r = 0; r < rows; r++)
         {
             if (r % 2 == 1) gfx.DrawRectangle(new XSolidBrush(RowAlt), Margin + 4, y, w - 8, th);
-            gfx.DrawString(RateText(g.DisplayRate), txt, XBrushes.Black, new XRect(Margin + 8, y, c1, th), XStringFormats.CenterLeft);
-            if (g.Selected)
-                gfx.DrawString("\u25CB", txt, XBrushes.Black, new XRect(Margin + 8 + c1, y, c2, th), XStringFormats.CenterLeft);
+            for (int block = 0; block < 2; block++)
+            {
+                int i = block * rows + r;
+                if (i >= n) continue;
+                var g = rec.RateGrades[i];
+                double x = BlockX(block);
 
-            XColor sc = g.State switch { RateState.Pass => Green, RateState.Fail => Red, _ => Gray };
-            gfx.DrawString(g.StatusText, txt, new XSolidBrush(sc),
-                new XRect(Margin + 8 + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
-            if (!string.IsNullOrEmpty(g.FailureDetail))
-                gfx.DrawString(g.FailureDetail, txt, new XSolidBrush(Red),
-                    new XRect(Margin + 8 + c1 + c2 + c3, y, c4, th), XStringFormats.CenterLeft);
+                gfx.DrawString(RateText(g.DisplayRate), txt, XBrushes.Black, new XRect(x, y, c1, th), XStringFormats.CenterLeft);
+
+                XColor sc = g.State switch { RateState.Pass => Green, RateState.Fail => Red, _ => Gray };
+                gfx.DrawString(g.StatusText, txt, new XSolidBrush(sc),
+                    new XRect(x + c1, y, c2, th), XStringFormats.CenterLeft);
+                if (!string.IsNullOrEmpty(g.FailureDetail))
+                    gfx.DrawString(g.FailureDetail, txt, new XSolidBrush(Red),
+                        new XRect(x + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
+            }
             y += th;
-            r++;
         }
+
+        // thin divider between the two blocks
+        double divX = BlockX(1) - 6;
+        gfx.DrawLine(new XPen(BoxBorder, 0.5), divX, rowsTop - th, divX, y);
+
         cur.SetY(cur.Y + boxH + 4);
     }
 
