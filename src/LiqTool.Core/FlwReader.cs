@@ -185,8 +185,8 @@ public static class FlwReader
         {
             foreach (var e in lp.EnumerateArray())
             {
-                string a = TryProp(e, out var wa, "wireA") ? GetIntText(wa, "mappedNumber") : "";
-                string b = TryProp(e, out var wb, "wireB") ? GetIntText(wb, "mappedNumber") : "";
+                string a = TryProp(e, "wireA", out var wa) ? GetIntText(wa, "mappedNumber") : "";
+                string b = TryProp(e, "wireB", out var wb) ? GetIntText(wb, "mappedNumber") : "";
                 string num = "";
                 double raw = 0;
                 if (TryProp(e, "length", out var len))
