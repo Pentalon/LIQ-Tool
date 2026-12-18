@@ -10,7 +10,12 @@ public sealed class MainForm : Form
 {
     private readonly DataGridView _dgvRecords = new();
     private readonly DataGridView _dgvGrades = new();
-    private readonly ComboBox _cboGroup = new();
+    private readonly TabControl _tabs = new();
+
+    // One tab per measurement family; a family without data gets a greyed-out tab.
+    private static readonly ParamKind[] TabKinds =
+        { ParamKind.InsertionLoss, ParamKind.ReturnLoss, ParamKind.Next };
+    private readonly bool[] _tabAvailable = new bool[TabKinds.Length];
     private readonly Label _lblMeta = new();
     private readonly FormsPlot _plot = new();
     private readonly StatusStrip _status = new();
@@ -82,20 +87,33 @@ public sealed class MainForm : Form
         _dgvRecords.Columns.Add(Col("Datum", 35));
         _dgvRecords.SelectionChanged += (_, _) => OnRecordSelected();
 
-        // right top: combo + metadata
-        var topBar = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(6) };
-        _cboGroup.DropDownStyle = ComboBoxStyle.DropDownList;
-        _cboGroup.Width = 220;
-        _cboGroup.Left = 6; _cboGroup.Top = 8;
-        _cboGroup.SelectedIndexChanged += (_, _) => RedrawPlot();
+        // right top: metadata line, below it the chart with one tab per family
+        var topBar = new Panel { Dock = DockStyle.Top, Height = 26, Padding = new Padding(6, 3, 6, 3) };
         _lblMeta.AutoSize = false;
-        _lblMeta.Dock = DockStyle.Bottom;
-        _lblMeta.Height = 20;
+        _lblMeta.Dock = DockStyle.Fill;
         _lblMeta.TextAlign = ContentAlignment.MiddleLeft;
-        topBar.Controls.Add(_cboGroup);
         topBar.Controls.Add(_lblMeta);
 
         _plot.Dock = DockStyle.Fill;
+
+        _tabs.Dock = DockStyle.Fill;
+        _tabs.Padding = new Point(14, 4);
+        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;   // needed to grey out a tab caption
+        foreach (var kind in TabKinds)
+            _tabs.TabPages.Add(new TabPage(SweepMath.KindLabel(kind)));
+        _tabs.TabPages[0].Controls.Add(_plot);
+        _tabs.DrawItem += DrawTabHeader;
+        _tabs.Selecting += (_, e) =>
+        {
+            // A tab without data cannot be opened.
+            if (e.TabPageIndex >= 0 && e.TabPageIndex < _tabAvailable.Length && !_tabAvailable[e.TabPageIndex])
+                e.Cancel = true;
+        };
+        _tabs.SelectedIndexChanged += (_, _) =>
+        {
+            _tabs.SelectedTab?.Controls.Add(_plot);   // the single plot control moves to the active tab
+            RedrawPlot();
+        };
 
         // right bottom: grades
         _dgvGrades.Dock = DockStyle.Fill;
@@ -108,7 +126,7 @@ public sealed class MainForm : Form
         _dgvGrades.Columns.Add(Col("Details", 35));
 
         var rightTop = new Panel { Dock = DockStyle.Fill };
-        rightTop.Controls.Add(_plot);
+        rightTop.Controls.Add(_tabs);
         rightTop.Controls.Add(topBar);
 
         _scRight = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
@@ -124,6 +142,19 @@ public sealed class MainForm : Form
         _status.Items.Add(_statusLabel);
         _statusLabel.Text = "Bereit. Datei über Datei → Öffnen laden.";
         Controls.Add(_status);
+    }
+
+    private void DrawTabHeader(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _tabs.TabPages.Count) return;
+        bool available = e.Index < _tabAvailable.Length && _tabAvailable[e.Index];
+        bool selected = e.Index == _tabs.SelectedIndex;
+
+        using var back = new SolidBrush(selected ? SystemColors.Window : SystemColors.Control);
+        e.Graphics.FillRectangle(back, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text, e.Font ?? _tabs.Font, e.Bounds,
+            available ? SystemColors.ControlText : SystemColors.GrayText,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
     private static DataGridViewTextBoxColumn Col(string header, int fillWeight) =>
@@ -209,15 +240,21 @@ public sealed class MainForm : Form
         _current = _dgvRecords.SelectedRows[0].Tag as TestRecord;
         if (_current == null) return;
 
-        // parameter groups
-        _cboGroup.Items.Clear();
-        var groups = PlotBuilder.GroupsInRecord(_current);
-        foreach (var g in groups)
-            _cboGroup.Items.Add(new GroupItem(g));
-        if (_cboGroup.Items.Count > 0)
-            _cboGroup.SelectedIndex = 0;
-        else
-            _plot.Plot.Clear();
+        // Which families does this record have data for?
+        for (int i = 0; i < TabKinds.Length; i++)
+        {
+            ParamKind kind = TabKinds[i];
+            _tabAvailable[i] = _current.Sweeps.Any(s => s.Kind == kind && s.HasData);
+        }
+
+        // Stay on the current tab if it has data, otherwise go to the first that has.
+        int sel = _tabs.SelectedIndex;
+        if (sel < 0 || sel >= _tabAvailable.Length || !_tabAvailable[sel])
+        {
+            int first = Array.IndexOf(_tabAvailable, true);
+            if (first >= 0) _tabs.SelectedIndex = first;
+        }
+        _tabs.Invalidate();   // repaint captions (grey / normal)
 
         FillGrades();
         FillMeta();
@@ -255,13 +292,15 @@ public sealed class MainForm : Form
 
     private void RedrawPlot()
     {
-        if (_current is null || _cboGroup.SelectedItem is not GroupItem gi)
+        int idx = _tabs.SelectedIndex;
+        if (_current is null || idx < 0 || idx >= TabKinds.Length || !_tabAvailable[idx])
         {
             _plot.Plot.Clear();
+            _plot.Plot.Title("");
             _plot.Refresh();
             return;
         }
-        PlotBuilder.Configure(_plot.Plot, _current, gi.Kind);
+        PlotBuilder.Configure(_plot.Plot, _current, TabKinds[idx]);
         _plot.Refresh();
     }
 
@@ -355,12 +394,5 @@ public sealed class MainForm : Form
         foreach (char c in Path.GetInvalidFileNameChars())
             s = s.Replace(c, '_');
         return s;
-    }
-
-    private sealed class GroupItem
-    {
-        public ParamKind Kind { get; }
-        public GroupItem(ParamKind kind) => Kind = kind;
-        public override string ToString() => SweepMath.KindLabel(Kind);
     }
 }
