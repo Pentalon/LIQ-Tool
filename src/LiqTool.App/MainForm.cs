@@ -21,6 +21,7 @@ public sealed class MainForm : Form
     private static readonly string[] DetailKeys =
     {
         "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
+        "Laufzeit", "Temperatur",
         "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Seriennummer", "Software-Version"
     };
     private readonly Label _lblWiremap = new();
@@ -29,7 +30,6 @@ public sealed class MainForm : Form
     private static readonly ParamKind[] TabKinds =
         { ParamKind.InsertionLoss, ParamKind.ReturnLoss, ParamKind.Next };
     private readonly bool[] _tabAvailable = new bool[TabKinds.Length];
-    private readonly Label _lblMeta = new();
     private readonly FormsPlot _plot = new();
     private readonly StatusStrip _status = new();
     private readonly ToolStripStatusLabel _statusLabel = new();
@@ -100,13 +100,7 @@ public sealed class MainForm : Form
         _dgvRecords.Columns.Add(Col("Datum", 35));
         _dgvRecords.SelectionChanged += (_, _) => OnRecordSelected();
 
-        // right top: metadata line, below it the chart with one tab per family
-        var topBar = new Panel { Dock = DockStyle.Top, Height = 26, Padding = new Padding(6, 3, 6, 3) };
-        _lblMeta.AutoSize = false;
-        _lblMeta.Dock = DockStyle.Fill;
-        _lblMeta.TextAlign = ContentAlignment.MiddleLeft;
-        topBar.Controls.Add(_lblMeta);
-
+        // right top: the chart with one tab per family (test details are in the left column)
         _plot.Dock = DockStyle.Fill;
 
         // reading aid right of the plot: arrow up/down plus the word "besser"
@@ -157,7 +151,6 @@ public sealed class MainForm : Form
 
         var rightTop = new Panel { Dock = DockStyle.Fill };
         rightTop.Controls.Add(_tabs);
-        rightTop.Controls.Add(topBar);
 
         _scRight = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
         _scRight.Panel1.Controls.Add(rightTop);
@@ -390,7 +383,6 @@ public sealed class MainForm : Form
         ShowWiremap();
 
         FillGrades();
-        FillMeta();
         RedrawPlot();
         UpdateEnabled();
     }
@@ -421,6 +413,10 @@ public sealed class MainForm : Form
         Set("Grenze", r.Standard);
         Set("Länge", r.LengthM.ToString("0.0", CultureInfo.CurrentCulture) + " m");
         Set("NVP", r.Nvp > 0 ? $"{(r.Nvp <= 1 ? r.Nvp * 100 : r.Nvp):0}%" : null);
+        Set("Laufzeit", r.OverallDelayNs > 0
+            ? r.OverallDelayNs.ToString("0.0", CultureInfo.CurrentCulture) + " ns" : null);
+        Set("Temperatur", r.TemperatureC.HasValue
+            ? r.TemperatureC.Value.ToString("0.0", CultureInfo.CurrentCulture) + " °C" : null);
         Set("Schirmungstest", r.ShieldTest);
         Set("Crossovers erlaubt", r.CrossoversAllowed);
         Set("Pinbelegung", r.Pinout);
@@ -450,17 +446,6 @@ public sealed class MainForm : Form
             $"Belegungsplan ({_current.Pinout ?? "T568A"}): {(pass ? "ERFOLGREICH" : "FEHLGESCHLAGEN")}" +
             $"    Remote-ID: {_current.RemoteIdText ?? "-"}";
         _lblWiremap.ForeColor = pass ? Color.ForestGreen : Color.Firebrick;
-    }
-
-    private void FillMeta()
-    {
-        if (_current is null) { _lblMeta.Text = ""; return; }
-        string temp = _current.TemperatureC.HasValue
-            ? $"{_current.TemperatureC.Value.ToString("0.#", CultureInfo.CurrentCulture)} °C" : "-";
-        _lblMeta.Text =
-            $"Limit: {_current.Standard ?? "-"}    Länge: {_current.LengthM:0.0} m    " +
-            $"NVP: {_current.Nvp:0.##}    Delay: {_current.OverallDelayNs:0.#} ns    Temp: {temp}    " +
-            $"Ergebnis: {_current.ResultText}";
     }
 
     private void FillGrades()
