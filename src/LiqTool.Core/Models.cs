@@ -112,6 +112,22 @@ public sealed class TestRecord
     public string? SwVersion { get; init; }       // "2.2 Build 3"
     public string? DeviceModel { get; init; }
 
+    /// <summary>
+    /// Name of the tester that serial number and software version belong to, e.g. "Fluke LinkIQ":
+    /// the model as the tester reports it (sysinfo, else the Records table) with the manufacturer
+    /// in front. The file itself does not name the manufacturer. Null if no model is known.
+    /// </summary>
+    public string? DeviceName
+    {
+        get
+        {
+            string? model = !string.IsNullOrWhiteSpace(DeviceModel) ? DeviceModel : TesterType;
+            if (string.IsNullOrWhiteSpace(model)) return null;
+            model = model.Trim();
+            return model.StartsWith("Fluke", StringComparison.OrdinalIgnoreCase) ? model : "Fluke " + model;
+        }
+    }
+
     // --- from /result/_variantValue + /settings ---
     public string? WiremapSvg { get; init; }
     public string? RemoteIdText { get; init; }    // "1" / "Keine Remote-ID"

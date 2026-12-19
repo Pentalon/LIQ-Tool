@@ -22,7 +22,7 @@ public sealed class MainForm : Form
     {
         "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
         "Laufzeit", "Temperatur",
-        "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Seriennummer", "Software-Version",
+        "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Gerät", "Seriennummer", "Software-Version",
         // project and location of the link, as in the footer of the report
         "Projekt", "Ort", "Gebäude", "Stockwerk", "Raum", "Rack", "Patch"
     };
@@ -491,6 +491,7 @@ public sealed class MainForm : Form
         Set("Schirmungstest", r.ShieldTest);
         Set("Crossovers erlaubt", r.CrossoversAllowed);
         Set("Pinbelegung", r.Pinout);
+        Set("Gerät", r.DeviceName);
         Set("Seriennummer", r.SerialNumber);
         Set("Software-Version", r.SwVersion);
         Set("Projekt", OrNotSet(r.Project));

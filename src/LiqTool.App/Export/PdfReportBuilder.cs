@@ -177,6 +177,7 @@ public static class PdfReportBuilder
 
         var right = new (string, string)[]
         {
+            ("Gerät", rec.DeviceName ?? "-"),
             ("Seriennummer", rec.SerialNumber ?? "-"),
             ("Software-Version", rec.SwVersion ?? "-")
         };
