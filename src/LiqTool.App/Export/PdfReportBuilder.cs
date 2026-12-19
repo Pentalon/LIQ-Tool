@@ -635,7 +635,9 @@ public static class PdfReportBuilder
             double yy = y + i * FooterPitch;
             gfx.DrawString(left[i].Label + ":", bold, XBrushes.Black,
                 new XRect(xLeft, yy, xLeftValue - xLeft, 10), XStringFormats.TopLeft);
-            gfx.DrawString(left[i].Value, bold, XBrushes.Black,
+            // A long value ends with "…" before the second block (the file name was fitted above).
+            string value = i == fileRow ? left[i].Value : FitText(gfx, left[i].Value, bold, xMid - 8 - xLeftValue);
+            gfx.DrawString(value, bold, XBrushes.Black,
                 new XRect(xLeftValue, yy, w * 0.6, 10), XStringFormats.TopLeft);
         }
         for (int i = 0; i < middle.Length; i++)
