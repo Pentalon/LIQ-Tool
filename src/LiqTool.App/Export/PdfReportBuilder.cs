@@ -592,32 +592,50 @@ public static class PdfReportBuilder
         double midW = w * 0.60 - FooterInset;
 
         // The last line holds three texts: file name left, credit centred, page number right.
-        // A long file name is shortened with "…" so it ends before the centred text.
         string credit = $"{Loc.T("Erstellt mit", "Created with")} {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
-        double fileRoom = (w - gfx.MeasureString(credit, plain).Width) / 2 - FooterInset - 8;
-        string fileLine = FitText(gfx, $"{Loc.Field("Datei")}: {sourceName}", bold, fileRoom);
+        double creditLeft = Margin + (w - gfx.MeasureString(credit, plain).Width) / 2;
 
-        string[] left =
+        var left = new (string Label, string Value)[]
         {
-            $"{Loc.Field("Projekt")}: {OrNotSet(rec.Project)}",
-            $"{Loc.Field("Ort")}: {OrNotSet(rec.Site)}",
-            $"{Loc.Field("Stockwerk")}: {OrNotSet(rec.Floor)}",
-            $"{Loc.Field("Rack")}: {OrNotSet(rec.Rack)}",
-            fileLine
+            (Loc.Field("Projekt"), OrNotSet(rec.Project)),
+            (Loc.Field("Ort"), OrNotSet(rec.Site)),
+            (Loc.Field("Stockwerk"), OrNotSet(rec.Floor)),
+            (Loc.Field("Rack"), OrNotSet(rec.Rack)),
+            (Loc.Field("Datei"), sourceName)
         };
-        string[] middle =
+        var middle = new (string Label, string Value)[]
         {
-            $"{Loc.Field("Gebäude")}: {OrNotSet(rec.Building)}",
-            $"{Loc.Field("Raum")}: {OrNotSet(rec.Room)}",
-            $"{Loc.Field("Patch")}: {OrNotSet(rec.Patch)}"
+            (Loc.Field("Gebäude"), OrNotSet(rec.Building)),
+            (Loc.Field("Raum"), OrNotSet(rec.Room)),
+            (Loc.Field("Patch"), OrNotSet(rec.Patch))
         };
+
+        // Within a block all values start at the same x: right after the longest label.
+        double LabelColumn((string Label, string Value)[] rows) =>
+            rows.Max(r => gfx.MeasureString(r.Label + ":", bold).Width) + 4;
+        double xLeftValue = xLeft + LabelColumn(left);
+        double xMidValue = xMid + LabelColumn(middle);
+
+        // A long file name is shortened with "…" so it ends before the centred text.
+        int fileRow = left.Length - 1;
+        left[fileRow] = (left[fileRow].Label, FitText(gfx, sourceName, bold, creditLeft - 8 - xLeftValue));
 
         for (int i = 0; i < left.Length; i++)
-            gfx.DrawString(left[i], bold, XBrushes.Black,
-                new XRect(xLeft, y + i * FooterPitch, w * 0.6, 10), XStringFormats.TopLeft);
+        {
+            double yy = y + i * FooterPitch;
+            gfx.DrawString(left[i].Label + ":", bold, XBrushes.Black,
+                new XRect(xLeft, yy, xLeftValue - xLeft, 10), XStringFormats.TopLeft);
+            gfx.DrawString(left[i].Value, bold, XBrushes.Black,
+                new XRect(xLeftValue, yy, w * 0.6, 10), XStringFormats.TopLeft);
+        }
         for (int i = 0; i < middle.Length; i++)
-            gfx.DrawString(middle[i], bold, XBrushes.Black,
-                new XRect(xMid, y + i * FooterPitch, midW, 10), XStringFormats.TopLeft);
+        {
+            double yy = y + i * FooterPitch;
+            gfx.DrawString(middle[i].Label + ":", bold, XBrushes.Black,
+                new XRect(xMid, yy, xMidValue - xMid, 10), XStringFormats.TopLeft);
+            gfx.DrawString(middle[i].Value, bold, XBrushes.Black,
+                new XRect(xMidValue, yy, midW, 10), XStringFormats.TopLeft);
+        }
 
         // Which program version produced this report: last line, centred on the band,
         // between the file name (left) and the page number (right).
