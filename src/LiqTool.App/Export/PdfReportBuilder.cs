@@ -585,7 +585,7 @@ public static class PdfReportBuilder
         // A long file name is shortened with "…" so it ends before the centred text.
         string credit = $"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude";
         double fileRoom = (w - gfx.MeasureString(credit, plain).Width) / 2 - FooterInset - 8;
-        string fileLine = FitText(gfx, $"Dateiname: {sourceName}", bold, fileRoom);
+        string fileLine = FitText(gfx, $"Datei: {sourceName}", bold, fileRoom);
 
         string[] left =
         {
