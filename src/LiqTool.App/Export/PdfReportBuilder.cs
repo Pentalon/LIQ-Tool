@@ -581,13 +581,19 @@ public static class PdfReportBuilder
         double xMid = Margin + w * 0.40;      // second block: Gebäude, Raum, Patch
         double midW = w * 0.60 - FooterInset;
 
+        // The last line holds three texts: file name left, credit centred, page number right.
+        // A long file name is shortened with "…" so it ends before the centred text.
+        string credit = $"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude";
+        double fileRoom = (w - gfx.MeasureString(credit, plain).Width) / 2 - FooterInset - 8;
+        string fileLine = FitText(gfx, $"Dateiname: {sourceName}", bold, fileRoom);
+
         string[] left =
         {
             $"Projekt: {OrNotSet(rec.Project)}",
             $"Ort: {OrNotSet(rec.Site)}",
             $"Stockwerk: {OrNotSet(rec.Floor)}",
             $"Rack: {OrNotSet(rec.Rack)}",
-            $"Dateiname: {sourceName}"
+            fileLine
         };
         string[] middle =
         {
@@ -605,10 +611,20 @@ public static class PdfReportBuilder
 
         // Which program version produced this report: last line, centred on the band,
         // between the file name (left) and the page number (right).
-        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude", plain, XBrushes.Black,
+        gfx.DrawString(credit, plain, XBrushes.Black,
             new XRect(Margin, y + 4 * FooterPitch, w, 10), XStringFormats.TopCenter);
 
         DrawPageNumber(cur, FooterInset);
+    }
+
+    /// <summary>The text itself if it fits into maxWidth, otherwise its beginning followed by "…".</summary>
+    private static string FitText(XGraphics gfx, string text, XFont font, double maxWidth)
+    {
+        if (gfx.MeasureString(text, font).Width <= maxWidth) return text;
+        string cut = text;
+        while (cut.Length > 1 && gfx.MeasureString(cut + "…", font).Width > maxWidth)
+            cut = cut.Substring(0, cut.Length - 1);
+        return cut + "…";
     }
 
     /// <summary>"Seite n" at the right end of the last footer line; inset is the distance from the right margin.</summary>
