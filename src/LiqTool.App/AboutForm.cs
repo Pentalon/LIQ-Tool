@@ -36,7 +36,9 @@ public sealed class AboutForm : Form
         var lblVersion = new Label
         {
             Text = $"Version {AppInfo.VersionWithCommit} {AppInfo.Credits}",
-            Left = 98, Top = 44, AutoSize = true
+            Left = 98, Top = 44, AutoSize = true,
+            // Without this a label takes "&" as the marker for a shortcut key and does not draw it.
+            UseMnemonic = false
         };
         var lblAbout = new Label
         {
