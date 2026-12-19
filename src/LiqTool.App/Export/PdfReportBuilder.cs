@@ -179,7 +179,9 @@ public static class PdfReportBuilder
         {
             ("Gerät", rec.DeviceName ?? "-"),
             ("Seriennummer", rec.SerialNumber ?? "-"),
-            ("Software-Version", rec.SwVersion ?? "-")
+            ("Software-Version", rec.SwVersion ?? "-"),
+            ("Kalibrierdatum", rec.CalibrationDate?.ToString("dd-MM-yyyy") ?? "-"),
+            ("Grenzwert-Version", string.IsNullOrWhiteSpace(rec.TestLimitVersion) ? "-" : rec.TestLimitVersion)
         };
         double ry = ly + 18;
         foreach (var (k, v) in right)
@@ -602,7 +604,7 @@ public static class PdfReportBuilder
                 new XRect(xRight, y + i * FooterPitch, rightW, 10), XStringFormats.TopLeft);
 
         // Which program version produced this report.
-        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit}", plain, XBrushes.Black,
+        gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude", plain, XBrushes.Black,
             new XRect(xRight, y + 3 * FooterPitch, rightW, 10), XStringFormats.TopRight);
 
         DrawPageNumber(cur, FooterInset);

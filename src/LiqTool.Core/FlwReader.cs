@@ -170,6 +170,23 @@ public static class FlwReader
         if (!TryProp(root, "sysinfo", out var si)) return;
         rec.SerialNumber = GetString(si, "serialNumber");
         rec.DeviceModel = GetString(si, "model");
+
+        // "calDate": "2023-12-12T07:58:19"
+        string? cal = GetString(si, "calDate");
+        if (!string.IsNullOrWhiteSpace(cal) &&
+            DateTime.TryParse(cal, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var calDate))
+            rec.CalibrationDate = calDate;
+
+        // "testlimitVersion": "1.0" (accept a number as well)
+        if (TryProp(si, "testlimitVersion", out var tl))
+            rec.TestLimitVersion = tl.ValueKind switch
+            {
+                JsonValueKind.String => tl.GetString(),
+                JsonValueKind.Number => tl.GetRawText(),
+                _ => null
+            };
+
         string? sw = GetString(si, "swVersion");
         if (!string.IsNullOrEmpty(sw))
         {
@@ -508,6 +525,8 @@ public static class FlwReader
         public string? SerialNumber;
         public string? SwVersion;
         public string? DeviceModel;
+        public DateTime? CalibrationDate;
+        public string? TestLimitVersion;
         public string? WiremapSvg;
         public string? RemoteIdText;
         public string? OverallStatusText;
@@ -550,6 +569,8 @@ public static class FlwReader
                 SerialNumber = SerialNumber,
                 SwVersion = SwVersion,
                 DeviceModel = DeviceModel,
+                CalibrationDate = CalibrationDate,
+                TestLimitVersion = TestLimitVersion,
                 WiremapSvg = WiremapSvg,
                 RemoteIdText = RemoteIdText,
                 OverallStatusText = OverallStatusText,

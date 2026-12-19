@@ -111,6 +111,8 @@ public sealed class TestRecord
     public string? SerialNumber { get; init; }
     public string? SwVersion { get; init; }       // "2.2 Build 3"
     public string? DeviceModel { get; init; }
+    public DateTime? CalibrationDate { get; init; }      // sysinfo "calDate"
+    public string? TestLimitVersion { get; init; }       // sysinfo "testlimitVersion", e.g. "1.0"
 
     /// <summary>
     /// Name of the tester that serial number and software version belong to, e.g. "Fluke LinkIQ":

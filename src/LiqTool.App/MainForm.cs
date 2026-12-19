@@ -23,6 +23,7 @@ public sealed class MainForm : Form
         "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
         "Laufzeit", "Temperatur",
         "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Gerät", "Seriennummer", "Software-Version",
+        "Kalibrierdatum", "Grenzwert-Version",
         // project and location of the link, as in the footer of the report
         "Projekt", "Ort", "Gebäude", "Stockwerk", "Raum", "Rack", "Patch"
     };
@@ -494,6 +495,8 @@ public sealed class MainForm : Form
         Set("Gerät", r.DeviceName);
         Set("Seriennummer", r.SerialNumber);
         Set("Software-Version", r.SwVersion);
+        Set("Kalibrierdatum", r.CalibrationDate?.ToString("dd-MM-yyyy"));
+        Set("Grenzwert-Version", r.TestLimitVersion);
         Set("Projekt", OrNotSet(r.Project));
         Set("Ort", OrNotSet(r.Site));
         Set("Gebäude", OrNotSet(r.Building));
