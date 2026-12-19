@@ -35,7 +35,7 @@ public sealed class AboutForm : Form
         };
         var lblVersion = new Label
         {
-            Text = "Version " + AppInfo.VersionWithCommit,
+            Text = $"Version {AppInfo.VersionWithCommit} {AppInfo.Credits}",
             Left = 98, Top = 44, AutoSize = true
         };
         var lblAbout = new Label
