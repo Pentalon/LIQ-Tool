@@ -26,7 +26,7 @@ public sealed class MainForm : Form
         "Schirmungstest", "Crossovers erlaubt", "Pinbelegung", "Gerät", "Seriennummer", "Software-Version",
         "Kalibrierdatum", "Grenzwert-Version",
         // project and location of the link, as in the footer of the report
-        "Projekt", "Ort", "Gebäude", "Stockwerk", "Raum", "Rack", "Patch"
+        "Kunde", "Projekt", "Ort", "Gebäude", "Stockwerk", "Raum", "Rack", "Patch", "Notiz"
     };
     private readonly Label _lblWiremap = new();
 
@@ -48,6 +48,11 @@ public sealed class MainForm : Form
     private string? _loadedPath;              // full path of the loaded file
     private bool _restarting;                 // closing in order to start again in another language
     private ToolStripMenuItem _exportMenu = null!;
+    private ToolStripItem _editLocationItem = null!;
+
+    // The user's own entries (customer, project, location, note), kept in "<file>.flw.liq".
+    private SidecarFile _sidecar = new();
+    private bool _sidecarUnreadable;          // the file exists but could not be read
 
     public MainForm(AppSettings settings, string? startFile = null)
     {
@@ -94,6 +99,11 @@ public sealed class MainForm : Form
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add(Loc.T("&Beenden", "E&xit"), null, (_, _) => Close());
         menu.Items.Add(file);
+
+        var edit = new ToolStripMenuItem(Loc.T("&Bearbeiten", "&Edit"));
+        _editLocationItem = edit.DropDownItems.Add(
+            Loc.T("&Projekt und Standort…", "&Project and location…"), null, (_, _) => EditLocation());
+        menu.Items.Add(edit);
 
         var export = new ToolStripMenuItem("&Export");
         export.DropDownItems.Add(Loc.T("CSV — aktueller Test (Kurven)…", "CSV — current test (curves)…"),
@@ -211,12 +221,16 @@ public sealed class MainForm : Form
         {
             _details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var key = new Label { Text = Loc.Field(DetailKeys[i]) + ":", AutoSize = true, Margin = new Padding(0, 1, 8, 1) };
-            var value = new Label { Text = "–", AutoSize = true, Margin = new Padding(0, 1, 0, 1) };
+            var value = new Label { Text = "–", AutoSize = true, Margin = new Padding(0, 1, 0, 1), UseMnemonic = false };
+            key.DoubleClick += (_, _) => EditLocation();
+            value.DoubleClick += (_, _) => EditLocation();
             if (i < 2) value.Font = new Font(Font, FontStyle.Bold);   // cable name and verdict
             _details.Controls.Add(key, 0, i);
             _details.Controls.Add(value, 1, i);
             _detailValues[DetailKeys[i]] = value;
         }
+
+        _details.DoubleClick += (_, _) => EditLocation();
 
         _lblWiremap.Dock = DockStyle.Top;
         _lblWiremap.Height = 24;
@@ -423,10 +437,15 @@ public sealed class MainForm : Form
             _records = FlwReader.Read(path);
             _loadedPath = path;
             _loadedFileName = Path.GetFileName(path);
+            LoadSidecar(path);
             PopulateRecords();
             _statusLabel.Text = Loc.T(
                 $"{_records.Count} Test(s) geladen aus {_loadedFileName}.",
                 $"{_records.Count} test(s) loaded from {_loadedFileName}.");
+            if (_sidecar.Tests.Count > 0)
+                _statusLabel.Text += " " + Loc.T(
+                    $"Eigene Angaben aus {Path.GetFileName(SidecarFile.PathFor(path))} übernommen.",
+                    $"Own entries taken from {Path.GetFileName(SidecarFile.PathFor(path))}.");
         }
         catch (Exception ex)
         {
@@ -438,6 +457,74 @@ public sealed class MainForm : Form
             Cursor = Cursors.Default;
             UpdateEnabled();
         }
+    }
+
+    /// <summary>Reads "&lt;file&gt;.flw.liq" if it exists and hands every test its entries.</summary>
+    private void LoadSidecar(string flwPath)
+    {
+        _sidecar = new SidecarFile();
+        _sidecarUnreadable = false;
+        try
+        {
+            _sidecar = SidecarFile.Load(flwPath);
+        }
+        catch (Exception ex)
+        {
+            _sidecarUnreadable = true;
+            string name = Path.GetFileName(SidecarFile.PathFor(flwPath));
+            MessageBox.Show(this,
+                Loc.T($"Die Begleitdatei {name} ist nicht lesbar und wird ignoriert.\n" +
+                      "Vor dem nächsten Speichern wird sie als .bak gesichert.",
+                      $"The companion file {name} cannot be read and is ignored.\n" +
+                      "It is kept as .bak before the next save.") + "\n\n" + ex.Message,
+                Loc.T("Begleitdatei", "Companion file"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        _sidecar.ApplyTo(_records);
+    }
+
+    /// <summary>
+    /// Dialog for the user's own entries of the selected test; on OK they are written to the
+    /// companion file at once. The .flw file is not touched.
+    /// </summary>
+    private void EditLocation()
+    {
+        var rec = _current;
+        if (rec is null || string.IsNullOrEmpty(_loadedPath)) return;
+
+        string sidecarPath = SidecarFile.PathFor(_loadedPath);
+        using var dlg = new LocationForm(rec, Path.GetFileName(sidecarPath));
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        for (int i = 0; i < dlg.FieldCount; i++)
+        {
+            EditField field = dlg.FieldAt(i);
+            string text = dlg.ValueAt(i);
+            List<TestRecord> targets = dlg.ForAllAt(i) ? _records : new List<TestRecord> { rec };
+            foreach (var target in targets)
+            {
+                // Kept only where it differs from the .flw; an empty field means "value of the .flw".
+                bool sameAsFlw = text == (target.FlwValue(field) ?? "");
+                target.Edits ??= new SidecarEntry();
+                target.Edits.Set(field, sameAsFlw ? null : text);
+            }
+        }
+
+        try
+        {
+            if (_sidecarUnreadable && File.Exists(sidecarPath))
+                File.Copy(sidecarPath, sidecarPath + ".bak", true);
+            _sidecarUnreadable = false;
+            _sidecar.Save(_loadedPath, _records);
+            _statusLabel.Text = Loc.T("Gespeichert: ", "Saved: ") + sidecarPath;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this,
+                Loc.T("Die Begleitdatei konnte nicht gespeichert werden:", "The companion file could not be saved:") +
+                "\n" + sidecarPath + "\n\n" + ex.Message,
+                Loc.T("Fehler", "Error"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        ShowDetails();
     }
 
     private void PopulateRecords()
@@ -531,6 +618,7 @@ public sealed class MainForm : Form
         Set("Software-Version", r.SwVersion);
         Set("Kalibrierdatum", r.CalibrationDate?.ToString("dd-MM-yyyy"));
         Set("Grenzwert-Version", r.TestLimitVersion);
+        Set("Kunde", r.Customer);
         Set("Projekt", OrNotSet(r.Project));
         Set("Ort", OrNotSet(r.Site));
         Set("Gebäude", OrNotSet(r.Building));
@@ -538,6 +626,15 @@ public sealed class MainForm : Form
         Set("Raum", OrNotSet(r.Room));
         Set("Rack", OrNotSet(r.Rack));
         Set("Patch", OrNotSet(r.Patch));
+        Set("Notiz", ShortNote(r.Note));
+    }
+
+    /// <summary>A note as one line for the details block: line breaks become spaces, long text ends in "…".</summary>
+    private static string? ShortNote(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note)) return null;
+        string line = note.Replace("\r", "").Replace("\n", " ").Trim();
+        return line.Length > 60 ? line.Substring(0, 60) + "…" : line;
     }
 
     private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? Loc.NotSet : value;
@@ -780,6 +877,7 @@ public sealed class MainForm : Form
         bool has = _records.Count > 0;
         foreach (ToolStripItem it in _exportMenu.DropDownItems)
             it.Enabled = has;
+        _editLocationItem.Enabled = _current is not null;
     }
 
     private static string Sanitize(string s)

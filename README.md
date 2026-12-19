@@ -45,6 +45,30 @@ Auswahl `Language` / `Sprache`. Die Umstellung wirkt nach dem Neustart, den das 
 wird dabei wieder geladen. Alle Texte stehen in `src/LiqTool.Core/Loc.cs` (Beschriftungen) bzw. als `Loc.T("deutsch", "english")`
 an der Stelle der Verwendung.
 
+## Eigene Angaben (Begleitdatei)
+
+Kunde, Projekt, Ort, Gebäude, Stockwerk, Raum, Rack, Patch und eine Notiz lassen sich je Test eintragen:
+`Bearbeiten` → `Projekt und Standort…` oder Doppelklick auf den Detailblock. Die `.flw`-Datei wird dabei nie verändert;
+die Angaben stehen in einer Begleitdatei neben ihr, die wie die `.flw` heißt und zusätzlich auf `.liq` endet
+(`test1.flw` → `test1.flw.liq`). Sie ist eine JSON-Textdatei, die Tests sind über ihre UUID zugeordnet:
+
+```json
+{
+  "FormatVersion": 1,
+  "Source": "test1.flw",
+  "Tests": {
+    "4f2f2385-d674-4fe7-911b-5e7c51d90bda": {
+      "CableId": "10m Kabel gbit",
+      "Customer": "Ordination Muster",
+      "Site": "Henndorf",
+      "Rack": "R1"
+    }
+  }
+}
+```
+
+Ein Feld, das in der Begleitdatei fehlt, zeigt den Wert aus der `.flw`. Die Begleitdatei muss mit der `.flw` mitwandern.
+
 ## Build
 
 1. `LIQ-Tool.sln` in **Visual Studio 2026 Community** öffnen.

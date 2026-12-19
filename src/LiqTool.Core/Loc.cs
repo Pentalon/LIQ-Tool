@@ -60,7 +60,9 @@ public static class Loc
         ["Software-Version"] = "Software version",
         ["Kalibrierdatum"] = "Calibration date",
         ["Grenzwert-Version"] = "Limit version",
-        // project and location (footer of the report)
+        // project and location (footer of the report); customer and note come from the companion file
+        ["Kunde"] = "Customer",
+        ["Notiz"] = "Note",
         ["Projekt"] = "Project",
         ["Ort"] = "Site",
         ["Gebäude"] = "Building",

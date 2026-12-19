@@ -65,7 +65,9 @@ public static class CsvExporter
             "CableId", "Result", "Standard", "Date", "Length_m", "Length_ft",
             "NVP", "OverallDelay_ns", "Temperature_C", "SelectedRate", "HasCurves",
             // appended after the original columns; a field that is not set stays empty
-            "Project", "Site", "Building", "Floor", "Room", "Rack", "Patch"
+            "Project", "Site", "Building", "Floor", "Room", "Rack", "Patch",
+            // the user's own entries from the companion file
+            "Customer", "Note"
         };
         sb.AppendLine(string.Join(Separator, head));
 
@@ -90,7 +92,9 @@ public static class CsvExporter
                 Esc(r.Floor ?? ""),
                 Esc(r.Room ?? ""),
                 Esc(r.Rack ?? ""),
-                Esc(r.Patch ?? "")
+                Esc(r.Patch ?? ""),
+                Esc(r.Customer ?? ""),
+                Esc((r.Note ?? "").Replace("\r", "").Replace("\n", " "))
             };
             sb.AppendLine(string.Join(Separator, row));
         }

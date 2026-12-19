@@ -176,7 +176,7 @@ public static class PdfReportBuilder
         gfx.DrawString(rec.ResultText, titleBold, new XSolidBrush(ResultColor(rec.Result)),
             new XRect(colR + tw, ly, w * 0.45, 16), XStringFormats.TopLeft);
 
-        var right = new (string, string)[]
+        var right = new List<(string, string)>
         {
             (Loc.Field("Gerät"), rec.DeviceName ?? "-"),
             (Loc.Field("Seriennummer"), rec.SerialNumber ?? "-"),
@@ -184,10 +184,17 @@ public static class PdfReportBuilder
             (Loc.Field("Kalibrierdatum"), rec.CalibrationDate?.ToString("dd-MM-yyyy") ?? "-"),
             (Loc.Field("Grenzwert-Version"), string.IsNullOrWhiteSpace(rec.TestLimitVersion) ? "-" : rec.TestLimitVersion!)
         };
+        // The user's note from the companion file, if there is one: a single line,
+        // shortened with "…" where it would run out of the band.
+        if (!string.IsNullOrWhiteSpace(rec.Note))
+            right.Add((Loc.Field("Notiz"), rec.Note!.Replace("\r", "").Replace("\n", " ").Trim()));
+
         double ry = ly + 18;
+        double rightRoom = x + w - 10 - colR;
         foreach (var (k, v) in right)
         {
-            gfx.DrawString($"{k}: {v}", lbl, XBrushes.Black, new XRect(colR, ry, w * 0.45, 12), XStringFormats.TopLeft);
+            gfx.DrawString(FitText(gfx, $"{k}: {v}", lbl, rightRoom), lbl, XBrushes.Black,
+                new XRect(colR, ry, w * 0.45, 12), XStringFormats.TopLeft);
             ry += 12;
         }
 
@@ -603,12 +610,16 @@ public static class PdfReportBuilder
             (Loc.Field("Rack"), OrNotSet(rec.Rack)),
             (Loc.Field("Datei"), sourceName)
         };
-        var middle = new (string Label, string Value)[]
+        var middleRows = new List<(string Label, string Value)>
         {
             (Loc.Field("Gebäude"), OrNotSet(rec.Building)),
             (Loc.Field("Raum"), OrNotSet(rec.Room)),
             (Loc.Field("Patch"), OrNotSet(rec.Patch))
         };
+        // The customer from the companion file takes the free fourth line of this block.
+        if (!string.IsNullOrWhiteSpace(rec.Customer))
+            middleRows.Add((Loc.Field("Kunde"), rec.Customer!));
+        var middle = middleRows.ToArray();
 
         // Within a block all values start at the same x: right after the longest label.
         double LabelColumn((string Label, string Value)[] rows) =>
@@ -633,7 +644,7 @@ public static class PdfReportBuilder
             double yy = y + i * FooterPitch;
             gfx.DrawString(middle[i].Label + ":", bold, XBrushes.Black,
                 new XRect(xMid, yy, xMidValue - xMid, 10), XStringFormats.TopLeft);
-            gfx.DrawString(middle[i].Value, bold, XBrushes.Black,
+            gfx.DrawString(FitText(gfx, middle[i].Value, bold, Margin + w - FooterInset - xMidValue), bold, XBrushes.Black,
                 new XRect(xMidValue, yy, midW, 10), XStringFormats.TopLeft);
         }
 

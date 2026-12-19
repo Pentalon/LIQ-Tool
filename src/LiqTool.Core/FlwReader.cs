@@ -579,13 +579,13 @@ public static class FlwReader
                 ShieldTest = ShieldTest,
                 CrossoversAllowed = CrossoversAllowed,
                 Pinout = Pinout,
-                Project = Project,
-                Site = Site,
-                Building = Building,
-                Floor = Floor,
-                Room = Room,
-                Rack = Rack,
-                Patch = Patch
+                FlwProject = Project,
+                FlwSite = Site,
+                FlwBuilding = Building,
+                FlwFloor = Floor,
+                FlwRoom = Room,
+                FlwRack = Rack,
+                FlwPatch = Patch
             };
             r.LengthPairs.AddRange(LengthPairs);
             r.PairDelays.AddRange(PairDelays);
