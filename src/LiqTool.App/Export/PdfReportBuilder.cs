@@ -588,8 +588,8 @@ public static class PdfReportBuilder
 
         double y = bandTop + 4;
         double xLeft = Margin + FooterInset;
-        double xMid = Margin + w * 0.40;      // second block: Gebäude, Raum, Patch
-        double midW = w * 0.60 - FooterInset;
+        double xMid = Margin + w * 0.50;      // second block (Gebäude, Raum, Patch) starts at the middle
+        double midW = w * 0.50 - FooterInset;
 
         // The last line holds three texts: file name left, credit centred, page number right.
         string credit = $"{Loc.T("Erstellt mit", "Created with")} {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
