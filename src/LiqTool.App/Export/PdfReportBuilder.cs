@@ -595,31 +595,30 @@ public static class PdfReportBuilder
 
         double y = bandTop + 4;
         double xLeft = Margin + FooterInset;
-        double xMid = Margin + w * 0.50;      // second block (Gebäude, Raum, Patch) starts at the middle
+        double xMid = Margin + w * 0.50;      // second block (Stockwerk, Raum, Rack, Patch) starts at the middle
         double midW = w * 0.50 - FooterInset;
 
         // The last line holds three texts: file name left, credit centred, page number right.
         string credit = $"{Loc.T("Erstellt mit", "Created with")} {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
         double creditLeft = Margin + (w - gfx.MeasureString(credit, plain).Width) / 2;
 
+        // Reading order: down the left block, then down the second block, the file name last
+        // (Projekt, Kunde, Ort, Gebäude | Stockwerk, Raum, Rack, Patch | Datei).
         var left = new (string Label, string Value)[]
         {
             (Loc.Field("Projekt"), OrNotSet(rec.Project)),
+            (Loc.Field("Kunde"), OrNotSet(rec.Customer)),
             (Loc.Field("Ort"), OrNotSet(rec.Site)),
-            (Loc.Field("Stockwerk"), OrNotSet(rec.Floor)),
-            (Loc.Field("Rack"), OrNotSet(rec.Rack)),
+            (Loc.Field("Gebäude"), OrNotSet(rec.Building)),
             (Loc.Field("Datei"), sourceName)
         };
-        var middleRows = new List<(string Label, string Value)>
+        var middle = new (string Label, string Value)[]
         {
-            (Loc.Field("Gebäude"), OrNotSet(rec.Building)),
+            (Loc.Field("Stockwerk"), OrNotSet(rec.Floor)),
             (Loc.Field("Raum"), OrNotSet(rec.Room)),
+            (Loc.Field("Rack"), OrNotSet(rec.Rack)),
             (Loc.Field("Patch"), OrNotSet(rec.Patch))
         };
-        // The customer from the companion file takes the free fourth line of this block.
-        if (!string.IsNullOrWhiteSpace(rec.Customer))
-            middleRows.Add((Loc.Field("Kunde"), rec.Customer!));
-        var middle = middleRows.ToArray();
 
         // Within a block all values start at the same x: right after the longest label.
         double LabelColumn((string Label, string Value)[] rows) =>
