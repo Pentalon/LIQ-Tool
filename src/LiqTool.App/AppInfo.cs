@@ -10,6 +10,9 @@ internal static class AppInfo
 {
     public const string Name = "LIQ-Tool";
 
+    /// <summary>Shown after the version in the window title and in the PDF footer.</summary>
+    public const string Credits = "by Pentalon & Claude";
+
     /// <summary>Version as set in Directory.Build.props, e.g. "1.0".</summary>
     public static string Version { get; }
 

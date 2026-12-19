@@ -46,7 +46,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} — LinkIQ Rohdaten-Auswertung";
+        Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits} — LinkIQ Rohdaten-Auswertung";
         Width = 1200;
         Height = 900;   // room for the details block, Belegungsplan and the list of tests
         StartPosition = FormStartPosition.CenterScreen;

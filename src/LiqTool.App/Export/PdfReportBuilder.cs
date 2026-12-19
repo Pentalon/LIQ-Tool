@@ -583,7 +583,7 @@ public static class PdfReportBuilder
 
         // The last line holds three texts: file name left, credit centred, page number right.
         // A long file name is shortened with "…" so it ends before the centred text.
-        string credit = $"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude";
+        string credit = $"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
         double fileRoom = (w - gfx.MeasureString(credit, plain).Width) / 2 - FooterInset - 8;
         string fileLine = FitText(gfx, $"Datei: {sourceName}", bold, fileRoom);
 
