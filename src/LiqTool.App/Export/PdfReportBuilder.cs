@@ -147,18 +147,18 @@ public static class PdfReportBuilder
         double colR = x + w * 0.55;
         double ly = y + 8;
 
-        gfx.DrawString($"Kabelkennung: {rec.CableId}", bold, XBrushes.Black,
+        gfx.DrawString($"{Loc.Field("Kabelkennung")}: {rec.CableId}", bold, XBrushes.Black,
             new XRect(colL, ly, w * 0.5, 16), XStringFormats.TopLeft);
 
         string ts = rec.TimestampLocal == DateTime.MinValue ? "-" : rec.TimestampLocal.ToString("dd-MM-yyyy HH:mm:ss");
         var left = new (string, string)[]
         {
-            ("Datum/Uhrzeit", ts),
-            ("NVP", NvpText(rec.Nvp)),
-            ("Schirmungstest", rec.ShieldTest ?? "-"),
-            ("Crossovers erlaubt", rec.CrossoversAllowed ?? "-"),
-            ("Pinbelegung", rec.Pinout ?? "T568A"),
-            ("Grenze", rec.Standard ?? "-")
+            (Loc.Field("Datum/Uhrzeit"), ts),
+            (Loc.Field("NVP"), NvpText(rec.Nvp)),
+            (Loc.Field("Schirmungstest"), rec.ShieldTest ?? "-"),
+            (Loc.Field("Crossovers erlaubt"), rec.CrossoversAllowed ?? "-"),
+            (Loc.Field("Pinbelegung"), rec.Pinout ?? "T568A"),
+            (Loc.Field("Grenze"), rec.Standard ?? "-")
         };
         double yy = ly + 18;
         foreach (var (k, v) in left)
@@ -169,19 +169,20 @@ public static class PdfReportBuilder
 
         // right column: result + serial + sw
         var titleBold = new XFont("Segoe UI", 11, XFontStyleEx.Bold);
-        gfx.DrawString("Testzusammenfassung: ", titleBold, XBrushes.Black,
+        string summaryLabel = Loc.Field("Testzusammenfassung") + ": ";
+        gfx.DrawString(summaryLabel, titleBold, XBrushes.Black,
             new XRect(colR, ly, w * 0.45, 16), XStringFormats.TopLeft);
-        double tw = gfx.MeasureString("Testzusammenfassung: ", titleBold).Width;
+        double tw = gfx.MeasureString(summaryLabel, titleBold).Width;
         gfx.DrawString(rec.ResultText, titleBold, new XSolidBrush(ResultColor(rec.Result)),
             new XRect(colR + tw, ly, w * 0.45, 16), XStringFormats.TopLeft);
 
         var right = new (string, string)[]
         {
-            ("Gerät", rec.DeviceName ?? "-"),
-            ("Seriennummer", rec.SerialNumber ?? "-"),
-            ("Software-Version", rec.SwVersion ?? "-"),
-            ("Kalibrierdatum", rec.CalibrationDate?.ToString("dd-MM-yyyy") ?? "-"),
-            ("Grenzwert-Version", string.IsNullOrWhiteSpace(rec.TestLimitVersion) ? "-" : rec.TestLimitVersion)
+            (Loc.Field("Gerät"), rec.DeviceName ?? "-"),
+            (Loc.Field("Seriennummer"), rec.SerialNumber ?? "-"),
+            (Loc.Field("Software-Version"), rec.SwVersion ?? "-"),
+            (Loc.Field("Kalibrierdatum"), rec.CalibrationDate?.ToString("dd-MM-yyyy") ?? "-"),
+            (Loc.Field("Grenzwert-Version"), string.IsNullOrWhiteSpace(rec.TestLimitVersion) ? "-" : rec.TestLimitVersion!)
         };
         double ry = ly + 18;
         foreach (var (k, v) in right)
@@ -203,11 +204,12 @@ public static class PdfReportBuilder
         var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
 
         bool wmPass = rec.WiremapPassed;
-        string wmStatus = wmPass ? "ERFOLGREICH" : "FEHLGESCHLAGEN";
+        string wmStatus = wmPass ? Loc.Pass : Loc.Fail;
 
-        gfx.DrawString($"Belegungsplan ({rec.Pinout ?? "T568A"}): ", lbl, XBrushes.Black,
+        string wmLabel = $"{Loc.Field("Belegungsplan")} ({rec.Pinout ?? "T568A"}): ";
+        gfx.DrawString(wmLabel, lbl, XBrushes.Black,
             new XRect(x + 6, y + 5, w - 12, 13), XStringFormats.TopLeft);
-        double lw = gfx.MeasureString($"Belegungsplan ({rec.Pinout ?? "T568A"}): ", lbl).Width;
+        double lw = gfx.MeasureString(wmLabel, lbl).Width;
         gfx.DrawString(wmStatus, lbl, new XSolidBrush(wmPass ? Green : Red),
             new XRect(x + 6 + lw, y + 5, w - 12 - lw, 13), XStringFormats.TopLeft);
 
@@ -230,11 +232,11 @@ public static class PdfReportBuilder
         }
         else
         {
-            gfx.DrawString("(Belegungsplan nicht darstellbar)", txt, XBrushes.Gray,
+            gfx.DrawString(Loc.T("(Belegungsplan nicht darstellbar)", "(wire map cannot be drawn)"), txt, XBrushes.Gray,
                 new XRect(x + 6, imgY, imgW, 14), XStringFormats.TopLeft);
         }
 
-        gfx.DrawString($"Remote-ID : {rec.RemoteIdText ?? "-"}", txt, XBrushes.Black,
+        gfx.DrawString($"{Loc.Field("Remote-ID")} : {rec.RemoteIdText ?? "-"}", txt, XBrushes.Black,
             new XRect(x + 6, y + h - 16, w - 12, 13), XStringFormats.TopLeft);
     }
 
@@ -246,13 +248,13 @@ public static class PdfReportBuilder
         var lbl = new XFont("Segoe UI", 8.5, XFontStyleEx.Bold);
         var txt = new XFont("Segoe UI", 8.5, XFontStyleEx.Regular);
 
-        gfx.DrawString($"Länge: {Fmt(rec.LengthM)} m", lbl, XBrushes.Black,
+        gfx.DrawString($"{Loc.Field("Länge")}: {Fmt(rec.LengthM)} m", lbl, XBrushes.Black,
             new XRect(x + 6, y + 5, w - 12, 13), XStringFormats.TopLeft);
 
         double ty = y + 26;
         double c1 = (w - 12) * 0.5;
-        gfx.DrawString("Paar", lbl, XBrushes.Black, new XRect(x + 6, ty, c1, 13), XStringFormats.TopLeft);
-        gfx.DrawString("Länge (m)", lbl, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
+        gfx.DrawString(Loc.Field("Paar"), lbl, XBrushes.Black, new XRect(x + 6, ty, c1, 13), XStringFormats.TopLeft);
+        gfx.DrawString(Loc.Field("Länge (m)"), lbl, XBrushes.Black, new XRect(x + 6 + c1, ty, c1, 13), XStringFormats.TopLeft);
         ty += 14;
         gfx.DrawLine(new XPen(BoxBorder, 0.5), x + 6, ty, x + w - 6, ty);
         ty += 4;
@@ -275,7 +277,9 @@ public static class PdfReportBuilder
 
         if (groups.Count == 0)
         {
-            cur.Gfx.DrawString("Keine Frequenz-Messkurven in diesem Datensatz (z. B. Wiremap-Abbruch).",
+            cur.Gfx.DrawString(Loc.T(
+                    "Keine Frequenz-Messkurven in diesem Datensatz (z. B. Abbruch beim Belegungsplan).",
+                    "No frequency sweep curves in this record (e.g. the test stopped at the wire map)."),
                 new XFont("Segoe UI", 9, XFontStyleEx.Regular), XBrushes.Black,
                 new XRect(Margin, cur.Y, w, 16), XStringFormats.TopLeft);
             cur.Advance(20);
@@ -361,7 +365,7 @@ public static class PdfReportBuilder
         var state = gfx.Save();
         gfx.TranslateTransform(cx, textCy);
         gfx.RotateTransform(-90);
-        gfx.DrawString("besser", new XFont("Segoe UI", 8, XFontStyleEx.Bold), brush,
+        gfx.DrawString(Loc.Better, new XFont("Segoe UI", 8, XFontStyleEx.Bold), brush,
             new XRect(-textLen / 2, -6, textLen, 12), XStringFormats.Center);
         gfx.Restore(state);
     }
@@ -403,9 +407,9 @@ public static class PdfReportBuilder
         for (int block = 0; block < 2; block++)
         {
             double x = BlockX(block);
-            gfx.DrawString("Rate", lbl, XBrushes.Black, new XRect(x, y, c1, th), XStringFormats.CenterLeft);
-            gfx.DrawString("Status", lbl, XBrushes.Black, new XRect(x + c1, y, c2, th), XStringFormats.CenterLeft);
-            gfx.DrawString("Grund für Fehler", lbl, XBrushes.Black, new XRect(x + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
+            gfx.DrawString(Loc.Field("Rate"), lbl, XBrushes.Black, new XRect(x, y, c1, th), XStringFormats.CenterLeft);
+            gfx.DrawString(Loc.Field("Status"), lbl, XBrushes.Black, new XRect(x + c1, y, c2, th), XStringFormats.CenterLeft);
+            gfx.DrawString(Loc.Field("Grund für Fehler"), lbl, XBrushes.Black, new XRect(x + c1 + c2, y, c3, th), XStringFormats.CenterLeft);
         }
         y += th;
 
@@ -444,7 +448,9 @@ public static class PdfReportBuilder
     private static void RenderInfoRecord(PageCursor cur, TestRecord rec)
     {
         DrawHeaderBand(cur, rec);
-        cur.Gfx.DrawString("Switch/PoE-Messung — Detailauswertung noch nicht implementiert.",
+        cur.Gfx.DrawString(Loc.T(
+                "Switch/PoE-Messung — Detailauswertung noch nicht implementiert.",
+                "Switch/PoE measurement — detailed evaluation not implemented yet."),
             new XFont("Segoe UI", 10, XFontStyleEx.Regular), XBrushes.Black,
             new XRect(Margin, cur.Y, cur.ContentWidth, 18), XStringFormats.TopLeft);
     }
@@ -466,7 +472,11 @@ public static class PdfReportBuilder
         var txt = new XFont("Segoe UI", 8, XFontStyleEx.Regular);
         double th = 15;
         double[] cw = { w * 0.30, w * 0.18, w * 0.14, w * 0.12, w * 0.10, w * 0.16 };
-        string[] head = { "Kabelkennung", "Übersicht", "Grenzwert", "Länge", "Reserve", "Datum/Uhrzeit" };
+        string[] head =
+        {
+            Loc.Field("Kabelkennung"), Loc.Field("Übersicht"), Loc.Field("Grenzwert"),
+            Loc.Field("Länge"), Loc.Field("Reserve"), Loc.Field("Datum/Uhrzeit")
+        };
 
         void Header()
         {
@@ -533,12 +543,12 @@ public static class PdfReportBuilder
 
         var rows = new (string, string)[]
         {
-            ("Gesamte Länge:", $"{Fmt(totalLen)} m"),
-            ("Anzahl der Berichte:", records.Count.ToString()),
-            ("Zahl der Fehlerfrei-Berichte:", pass.ToString()),
-            ("Zahl der Fehler-Berichte:", fail.ToString()),
-            ("Warnung: Anzahl der Berichte", "0"),
-            ("Nur Dokumentation:", info.ToString())
+            (Loc.T("Gesamte Länge:", "Total length:"), $"{Fmt(totalLen)} m"),
+            (Loc.T("Anzahl der Berichte:", "Number of reports:"), records.Count.ToString()),
+            (Loc.T("Zahl der Fehlerfrei-Berichte:", "Number of passing reports:"), pass.ToString()),
+            (Loc.T("Zahl der Fehler-Berichte:", "Number of failing reports:"), fail.ToString()),
+            (Loc.T("Warnung: Anzahl der Berichte", "Warning: number of reports"), "0"),
+            (Loc.T("Nur Dokumentation:", "Documentation only:"), info.ToString())
         };
         var txt = new XFont("Segoe UI", 9.5, XFontStyleEx.Regular);
         foreach (var (k, v) in rows)
@@ -583,23 +593,23 @@ public static class PdfReportBuilder
 
         // The last line holds three texts: file name left, credit centred, page number right.
         // A long file name is shortened with "…" so it ends before the centred text.
-        string credit = $"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
+        string credit = $"{Loc.T("Erstellt mit", "Created with")} {AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits}";
         double fileRoom = (w - gfx.MeasureString(credit, plain).Width) / 2 - FooterInset - 8;
-        string fileLine = FitText(gfx, $"Datei: {sourceName}", bold, fileRoom);
+        string fileLine = FitText(gfx, $"{Loc.Field("Datei")}: {sourceName}", bold, fileRoom);
 
         string[] left =
         {
-            $"Projekt: {OrNotSet(rec.Project)}",
-            $"Ort: {OrNotSet(rec.Site)}",
-            $"Stockwerk: {OrNotSet(rec.Floor)}",
-            $"Rack: {OrNotSet(rec.Rack)}",
+            $"{Loc.Field("Projekt")}: {OrNotSet(rec.Project)}",
+            $"{Loc.Field("Ort")}: {OrNotSet(rec.Site)}",
+            $"{Loc.Field("Stockwerk")}: {OrNotSet(rec.Floor)}",
+            $"{Loc.Field("Rack")}: {OrNotSet(rec.Rack)}",
             fileLine
         };
         string[] middle =
         {
-            $"Gebäude: {OrNotSet(rec.Building)}",
-            $"Raum: {OrNotSet(rec.Room)}",
-            $"Patch: {OrNotSet(rec.Patch)}"
+            $"{Loc.Field("Gebäude")}: {OrNotSet(rec.Building)}",
+            $"{Loc.Field("Raum")}: {OrNotSet(rec.Room)}",
+            $"{Loc.Field("Patch")}: {OrNotSet(rec.Patch)}"
         };
 
         for (int i = 0; i < left.Length; i++)
@@ -631,11 +641,11 @@ public static class PdfReportBuilder
     private static void DrawPageNumber(PageCursor cur, double inset = 0)
     {
         double y = cur.Page.Height.Point - FooterReserve + 6 + 4 * FooterPitch;
-        cur.Gfx.DrawString($"Seite {cur.PageNumber}", new XFont("Segoe UI", 7.5, XFontStyleEx.Bold), XBrushes.Black,
+        cur.Gfx.DrawString($"{Loc.Field("Seite")} {cur.PageNumber}", new XFont("Segoe UI", 7.5, XFontStyleEx.Bold), XBrushes.Black,
             new XRect(Margin, y, cur.ContentWidth - inset, 10), XStringFormats.TopRight);
     }
 
-    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? "Nicht gesetzt" : value;
+    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? Loc.NotSet : value;
 
     // ---------------- helpers ----------------
 
@@ -652,11 +662,11 @@ public static class PdfReportBuilder
         return $"{pct:0}%";
     }
 
-    private static string Fmt(double v) => v.ToString("0.0", CultureInfo.CurrentCulture);
+    private static string Fmt(double v) => v.ToString("0.0", Loc.Numbers);
 
     /// <summary>"2.5GBASE-T" -> "2,5GBASE-T" under a comma culture, as LinkWare prints it.</summary>
     private static string RateText(string displayRate) =>
-        displayRate.Replace("2.5G", 2.5.ToString("0.0", CultureInfo.CurrentCulture) + "G");
+        displayRate.Replace("2.5G", 2.5.ToString("0.0", Loc.Numbers) + "G");
 
     /// <summary>Tracks the current page, its graphics and the Y write position.</summary>
     private sealed class PageCursor : IDisposable

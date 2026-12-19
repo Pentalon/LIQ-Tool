@@ -1,3 +1,5 @@
+using LiqTool.Core;
+
 namespace LiqTool.App;
 
 /// <summary>Menu Hilfe → Info: program version, commit and the libraries used.</summary>
@@ -5,7 +7,7 @@ public sealed class AboutForm : Form
 {
     public AboutForm()
     {
-        Text = "Info";
+        Text = Loc.T("Info", "About");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
@@ -42,13 +44,14 @@ public sealed class AboutForm : Form
         };
         var lblAbout = new Label
         {
-            Text = "Auswertung der Rohdaten aus LinkIQ-Ergebnisdateien (.flw)",
+            Text = Loc.T("Auswertung der Rohdaten aus LinkIQ-Ergebnisdateien (.flw)",
+                "Analysis of the raw data in LinkIQ result files (.flw)"),
             Left = 98, Top = 64, AutoSize = true
         };
 
         var lblLibs = new Label
         {
-            Text = "Verwendete Bibliotheken:",
+            Text = Loc.T("Verwendete Bibliotheken:", "Libraries used:"),
             Left = 16, Top = 104, AutoSize = true
         };
         var txtLibs = new TextBox
@@ -57,10 +60,10 @@ public sealed class AboutForm : Form
             Multiline = true, ReadOnly = true, TabStop = false,
             BorderStyle = BorderStyle.FixedSingle,
             Text = string.Join(Environment.NewLine,
-                "ScottPlot — Diagramme — MIT",
-                "PDFsharp — PDF-Erzeugung — MIT",
-                "SVG.NET — Belegungsplan — Ms-PL",
-                "Microsoft.Data.Sqlite — Lesen der .flw-Datei — MIT")
+                "ScottPlot — " + Loc.T("Diagramme", "charts") + " — MIT",
+                "PDFsharp — " + Loc.T("PDF-Erzeugung", "PDF generation") + " — MIT",
+                "SVG.NET — " + Loc.T("Belegungsplan", "wire map") + " — Ms-PL",
+                "Microsoft.Data.Sqlite — " + Loc.T("Lesen der .flw-Datei", "reading the .flw file") + " — MIT")
         };
 
         var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 344, Top = 228, Width = 80 };

@@ -38,6 +38,13 @@ Die Versionsnummer steht an einer Stelle: `Directory.Build.props`, Eintrag `<Ver
 Das .NET-SDK hängt beim Bauen den Git-Commit an; das Programm zeigt beides als `1.0 (f2695c0)` im Fenstertitel,
 unter `Hilfe` → `Info` und in der PDF-Fußzeile.
 
+## Sprache / Language
+
+Programm und Bericht gibt es auf Englisch (Standard) und Deutsch: `Tools` → `Settings…` bzw. `Extras` → `Einstellungen…`,
+Auswahl `Language` / `Sprache`. Die Umstellung wirkt nach dem Neustart, den das Programm anbietet; die geöffnete Datei
+wird dabei wieder geladen. Alle Texte stehen in `src/LiqTool.Core/Loc.cs` (Beschriftungen) bzw. als `Loc.T("deutsch", "english")`
+an der Stelle der Verwendung.
+
 ## Build
 
 1. `LIQ-Tool.sln` in **Visual Studio 2026 Community** öffnen.

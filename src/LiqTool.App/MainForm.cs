@@ -18,6 +18,7 @@ public sealed class MainForm : Form
     // Details of the selected test (same fields as the header band of the PDF report).
     private readonly TableLayoutPanel _details = new();
     private readonly Dictionary<string, Label> _detailValues = new();
+    // The German wording is the key of a field; Loc.Field turns it into the label of the language.
     private static readonly string[] DetailKeys =
     {
         "Kabelkennung", "Testzusammenfassung", "Datum/Uhrzeit", "Grenze", "Länge", "NVP",
@@ -41,12 +42,20 @@ public sealed class MainForm : Form
 
     private List<TestRecord> _records = new();
     private TestRecord? _current;
-    private readonly AppSettings _settings = AppSettings.Load();
+    private readonly AppSettings _settings;
+    private readonly string? _startFile;      // .flw to open right after start (command line, restart)
     private string _loadedFileName = "";
+    private string? _loadedPath;              // full path of the loaded file
+    private bool _restarting;                 // closing in order to start again in another language
+    private ToolStripMenuItem _exportMenu = null!;
 
-    public MainForm()
+    public MainForm(AppSettings settings, string? startFile = null)
     {
-        Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits} — LinkIQ Rohdaten-Auswertung";
+        _settings = settings;
+        _startFile = startFile;
+
+        Text = $"{AppInfo.Name} {AppInfo.VersionWithCommit} {AppInfo.Credits} — " +
+               Loc.T("LinkIQ Rohdaten-Auswertung", "LinkIQ raw data analysis");
         Width = 1200;
         Height = 900;   // room for the details block, Belegungsplan and the list of tests
         StartPosition = FormStartPosition.CenterScreen;
@@ -80,26 +89,31 @@ public sealed class MainForm : Form
     {
         var menu = new MenuStrip();
 
-        var file = new ToolStripMenuItem("&Datei");
-        file.DropDownItems.Add("&Öffnen (.flw)…", null, (_, _) => OpenFlw());
+        var file = new ToolStripMenuItem(Loc.T("&Datei", "&File"));
+        file.DropDownItems.Add(Loc.T("&Öffnen (.flw)…", "&Open (.flw)…"), null, (_, _) => OpenFlw());
         file.DropDownItems.Add(new ToolStripSeparator());
-        file.DropDownItems.Add("&Beenden", null, (_, _) => Close());
+        file.DropDownItems.Add(Loc.T("&Beenden", "E&xit"), null, (_, _) => Close());
         menu.Items.Add(file);
 
         var export = new ToolStripMenuItem("&Export");
-        export.DropDownItems.Add("CSV — aktueller Test (Kurven)…", null, (_, _) => ExportCsvCurrent());
-        export.DropDownItems.Add("CSV — Zusammenfassung aller Tests…", null, (_, _) => ExportCsvSummary());
+        export.DropDownItems.Add(Loc.T("CSV — aktueller Test (Kurven)…", "CSV — current test (curves)…"),
+            null, (_, _) => ExportCsvCurrent());
+        export.DropDownItems.Add(Loc.T("CSV — Zusammenfassung aller Tests…", "CSV — summary of all tests…"),
+            null, (_, _) => ExportCsvSummary());
         export.DropDownItems.Add(new ToolStripSeparator());
-        export.DropDownItems.Add("PDF — aktueller Test…", null, (_, _) => ExportPdfCurrent());
-        export.DropDownItems.Add("PDF — alle Tests…", null, (_, _) => ExportPdfAll());
+        export.DropDownItems.Add(Loc.T("PDF — aktueller Test…", "PDF — current test…"),
+            null, (_, _) => ExportPdfCurrent());
+        export.DropDownItems.Add(Loc.T("PDF — alle Tests…", "PDF — all tests…"),
+            null, (_, _) => ExportPdfAll());
         menu.Items.Add(export);
+        _exportMenu = export;
 
-        var extras = new ToolStripMenuItem("E&xtras");
-        extras.DropDownItems.Add("&Einstellungen…", null, (_, _) => OpenSettings());
+        var extras = new ToolStripMenuItem(Loc.T("E&xtras", "&Tools"));
+        extras.DropDownItems.Add(Loc.T("&Einstellungen…", "&Settings…"), null, (_, _) => OpenSettings());
         menu.Items.Add(extras);
 
-        var help = new ToolStripMenuItem("&Hilfe");
-        help.DropDownItems.Add("&Info…", null, (_, _) =>
+        var help = new ToolStripMenuItem(Loc.T("&Hilfe", "&Help"));
+        help.DropDownItems.Add(Loc.T("&Info…", "&About…"), null, (_, _) =>
         {
             using var dlg = new AboutForm();
             dlg.ShowDialog(this);
@@ -121,10 +135,10 @@ public sealed class MainForm : Form
         _dgvRecords.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _dgvRecords.MultiSelect = false;
         _dgvRecords.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        _dgvRecords.Columns.Add(Col("Kabel", 45));
-        _dgvRecords.Columns.Add(Col("Ergebnis", 20));
-        _dgvRecords.Columns.Add(Col("Länge m", 15));
-        _dgvRecords.Columns.Add(Col("Datum", 35));
+        _dgvRecords.Columns.Add(Col(Loc.Field("Kabel"), 45));
+        _dgvRecords.Columns.Add(Col(Loc.Field("Ergebnis"), 20));
+        _dgvRecords.Columns.Add(Col(Loc.Field("Länge m"), 15));
+        _dgvRecords.Columns.Add(Col(Loc.Field("Datum"), 35));
         _dgvRecords.SelectionChanged += (_, _) => OnRecordSelected();
 
         // right top: the chart with one tab per family (test details are in the left column)
@@ -172,9 +186,9 @@ public sealed class MainForm : Form
         _dgvGrades.AllowUserToAddRows = false;
         _dgvGrades.RowHeadersVisible = false;
         _dgvGrades.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        _dgvGrades.Columns.Add(Col("Datenrate", 40));
-        _dgvGrades.Columns.Add(Col("Ergebnis", 25));
-        _dgvGrades.Columns.Add(Col("Details", 35));
+        _dgvGrades.Columns.Add(Col(Loc.Field("Datenrate"), 40));
+        _dgvGrades.Columns.Add(Col(Loc.Field("Ergebnis"), 25));
+        _dgvGrades.Columns.Add(Col(Loc.Field("Details"), 35));
 
         var rightTop = new Panel { Dock = DockStyle.Fill };
         rightTop.Controls.Add(_tabs);
@@ -196,7 +210,7 @@ public sealed class MainForm : Form
         for (int i = 0; i < DetailKeys.Length; i++)
         {
             _details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var key = new Label { Text = DetailKeys[i] + ":", AutoSize = true, Margin = new Padding(0, 1, 8, 1) };
+            var key = new Label { Text = Loc.Field(DetailKeys[i]) + ":", AutoSize = true, Margin = new Padding(0, 1, 8, 1) };
             var value = new Label { Text = "–", AutoSize = true, Margin = new Padding(0, 1, 0, 1) };
             if (i < 2) value.Font = new Font(Font, FontStyle.Bold);   // cable name and verdict
             _details.Controls.Add(key, 0, i);
@@ -210,7 +224,7 @@ public sealed class MainForm : Form
         _lblWiremap.TextAlign = ContentAlignment.MiddleLeft;
         _lblWiremap.Padding = new Padding(4, 0, 0, 0);
         _lblWiremap.Font = new Font(Font, FontStyle.Bold);
-        _lblWiremap.Text = "Belegungsplan: –";
+        _lblWiremap.Text = Loc.Field("Belegungsplan") + ": –";
         _lblWiremap.ForeColor = SystemColors.GrayText;
 
         _picWiremap.Dock = DockStyle.Top;
@@ -232,7 +246,7 @@ public sealed class MainForm : Form
         Controls.Add(_scMain);
 
         _status.Items.Add(_statusLabel);
-        _statusLabel.Text = "Bereit. Datei über Datei → Öffnen laden.";
+        _statusLabel.Text = Loc.T("Bereit. Datei über Datei → Öffnen laden.", "Ready. Load a file with File → Open.");
         Controls.Add(_status);
     }
 
@@ -264,7 +278,7 @@ public sealed class MainForm : Form
 
         const float arrowLen = 36, gap = 6, headW = 10, headH = 11;
         using var font = new Font(Font, FontStyle.Bold);
-        float textLen = g.MeasureString("besser", font).Width;
+        float textLen = g.MeasureString(Loc.Better, font).Width;
         float cx = _hint.ClientSize.Width / 2f;
         float top = (_hint.ClientSize.Height - (arrowLen + gap + textLen)) / 2f;
 
@@ -303,7 +317,7 @@ public sealed class MainForm : Form
         g.TranslateTransform(cx, textCy);
         g.RotateTransform(-90);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString("besser", font, brush, 0, 0, sf);
+        g.DrawString(Loc.Better, font, brush, 0, 0, sf);
         g.Restore(state);
     }
 
@@ -340,7 +354,16 @@ public sealed class MainForm : Form
     {
         base.OnFormClosing(e);
         if (e.Cancel) return;
+        // On a restart everything was saved before the new instance was started;
+        // writing again now could collide with the new instance reading the file.
+        if (_restarting) return;
 
+        StoreWindowPlacement();
+        _settings.Save();
+    }
+
+    private void StoreWindowPlacement()
+    {
         // For a maximized or minimized window, RestoreBounds is its normal size and place.
         var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         _settings.WindowX = bounds.X;
@@ -348,7 +371,6 @@ public sealed class MainForm : Form
         _settings.WindowWidth = bounds.Width;
         _settings.WindowHeight = bounds.Height;
         _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
-        _settings.Save();
     }
 
     protected override void OnShown(EventArgs e)
@@ -358,8 +380,12 @@ public sealed class MainForm : Form
         TrySetSplitter(_scMain, 330);
         TrySetSplitter(_scRight, 460);
 
-        // Queued instead of called directly, so the main window is drawn before the dialog opens.
-        if (_settings.OpenFileDialogOnStart)
+        // Queued instead of called directly, so the main window is drawn first.
+        // A file given at start (command line, or the file that was open before a restart)
+        // is loaded directly; otherwise the open dialog appears if the setting says so.
+        if (_startFile is not null)
+            BeginInvoke((MethodInvoker)(() => LoadFlw(_startFile!)));
+        else if (_settings.OpenFileDialogOnStart)
             BeginInvoke((MethodInvoker)OpenFlw);
     }
 
@@ -381,23 +407,31 @@ public sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Filter = "LinkWare-Datei (*.flw)|*.flw|Alle Dateien (*.*)|*.*",
-            Title = ".flw öffnen"
+            Filter = Loc.T("LinkWare-Datei (*.flw)|*.flw|Alle Dateien (*.*)|*.*",
+                           "LinkWare file (*.flw)|*.flw|All files (*.*)|*.*"),
+            Title = Loc.T(".flw öffnen", "Open .flw")
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        LoadFlw(dlg.FileName);
+    }
 
+    private void LoadFlw(string path)
+    {
         try
         {
             Cursor = Cursors.WaitCursor;
-            _records = FlwReader.Read(dlg.FileName);
-            _loadedFileName = Path.GetFileName(dlg.FileName);
+            _records = FlwReader.Read(path);
+            _loadedPath = path;
+            _loadedFileName = Path.GetFileName(path);
             PopulateRecords();
-            _statusLabel.Text = $"{_records.Count} Test(s) geladen aus {_loadedFileName}.";
+            _statusLabel.Text = Loc.T(
+                $"{_records.Count} Test(s) geladen aus {_loadedFileName}.",
+                $"{_records.Count} test(s) loaded from {_loadedFileName}.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Konnte die Datei nicht lesen:\n" + ex.Message,
-                "Fehler", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, Loc.T("Konnte die Datei nicht lesen:", "Could not read the file:") + "\n" + ex.Message,
+                Loc.T("Fehler", "Error"), MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -414,7 +448,7 @@ public sealed class MainForm : Form
             int idx = _dgvRecords.Rows.Add(
                 r.CableId,
                 r.ResultShort,
-                r.LengthM.ToString("0.0", CultureInfo.CurrentCulture),
+                r.LengthM.ToString("0.0", Loc.Numbers),
                 r.TimestampLocal == DateTime.MinValue ? "" : r.TimestampLocal.ToString("dd.MM.yyyy HH:mm"));
             _dgvRecords.Rows[idx].Tag = r;
             var cell = _dgvRecords.Rows[idx].Cells[1];
@@ -483,12 +517,12 @@ public sealed class MainForm : Form
         Set("Datum/Uhrzeit", r.TimestampLocal == DateTime.MinValue
             ? null : r.TimestampLocal.ToString("dd-MM-yyyy HH:mm:ss"));
         Set("Grenze", r.Standard);
-        Set("Länge", r.LengthM.ToString("0.0", CultureInfo.CurrentCulture) + " m");
+        Set("Länge", r.LengthM.ToString("0.0", Loc.Numbers) + " m");
         Set("NVP", r.Nvp > 0 ? $"{(r.Nvp <= 1 ? r.Nvp * 100 : r.Nvp):0}%" : null);
         Set("Laufzeit", r.OverallDelayNs > 0
-            ? r.OverallDelayNs.ToString("0.0", CultureInfo.CurrentCulture) + " ns" : null);
+            ? r.OverallDelayNs.ToString("0.0", Loc.Numbers) + " ns" : null);
         Set("Temperatur", r.TemperatureC.HasValue
-            ? r.TemperatureC.Value.ToString("0.0", CultureInfo.CurrentCulture) + " °C" : null);
+            ? r.TemperatureC.Value.ToString("0.0", Loc.Numbers) + " °C" : null);
         Set("Schirmungstest", r.ShieldTest);
         Set("Crossovers erlaubt", r.CrossoversAllowed);
         Set("Pinbelegung", r.Pinout);
@@ -506,7 +540,7 @@ public sealed class MainForm : Form
         Set("Patch", OrNotSet(r.Patch));
     }
 
-    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? "Nicht gesetzt" : value;
+    private static string OrNotSet(string? value) => string.IsNullOrWhiteSpace(value) ? Loc.NotSet : value;
 
     private void ShowWiremap()
     {
@@ -516,7 +550,7 @@ public sealed class MainForm : Form
 
         if (_current is null || string.IsNullOrWhiteSpace(_current.WiremapSvg))
         {
-            _lblWiremap.Text = "Belegungsplan: –";
+            _lblWiremap.Text = Loc.Field("Belegungsplan") + ": –";
             _lblWiremap.ForeColor = SystemColors.GrayText;
             return;
         }
@@ -527,8 +561,8 @@ public sealed class MainForm : Form
 
         bool pass = _current.WiremapPassed;
         _lblWiremap.Text =
-            $"Belegungsplan ({_current.Pinout ?? "T568A"}): {(pass ? "ERFOLGREICH" : "FEHLGESCHLAGEN")}" +
-            $"    Remote-ID: {_current.RemoteIdText ?? "-"}";
+            $"{Loc.Field("Belegungsplan")} ({_current.Pinout ?? "T568A"}): {(pass ? Loc.Pass : Loc.Fail)}" +
+            $"    {Loc.Field("Remote-ID")}: {_current.RemoteIdText ?? "-"}";
         _lblWiremap.ForeColor = pass ? Color.ForestGreen : Color.Firebrick;
     }
 
@@ -538,7 +572,7 @@ public sealed class MainForm : Form
         if (_current is null) return;
         foreach (var g in _current.RateGrades)
         {
-            string rate = g.Selected ? g.DisplayRate + "  (gewählt)" : g.DisplayRate;
+            string rate = g.Selected ? g.DisplayRate + "  " + Loc.T("(gewählt)", "(selected)") : g.DisplayRate;
             int idx = _dgvGrades.Rows.Add(rate, g.StatusText, g.FailureDetail ?? "");
             _dgvGrades.Rows[idx].Cells[1].Style.ForeColor = g.State switch
             {
@@ -579,7 +613,7 @@ public sealed class MainForm : Form
     private void ExportCsvSummary()
     {
         if (_records.Count == 0) return;
-        using var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "Zusammenfassung.csv" };
+        using var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = Loc.T("Zusammenfassung.csv", "Summary.csv") };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         Guard(() => { CsvExporter.ExportSummary(_records, dlg.FileName); Done(dlg.FileName); });
     }
@@ -591,7 +625,7 @@ public sealed class MainForm : Form
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
-            PdfReportBuilder.Build(new[] { _current! }, dlg.FileName, _settings.ReportTitle, false, SourceName(),
+            PdfReportBuilder.Build(new[] { _current! }, dlg.FileName, _settings.EffectiveReportTitle, false, SourceName(),
                 _settings.CurvesOnTwoPages);
             Done(dlg.FileName);
         });
@@ -608,7 +642,9 @@ public sealed class MainForm : Form
             // When splitting, the chosen name is only the stem of the numbered files,
             // so the dialog's own overwrite question would ask about the wrong file.
             OverwritePrompt = !split,
-            Title = split ? "Basisname für die nummerierten PDF-Dateien" : "PDF speichern"
+            Title = split
+                ? Loc.T("Basisname für die nummerierten PDF-Dateien", "Base name for the numbered PDF files")
+                : Loc.T("PDF speichern", "Save PDF")
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
@@ -620,7 +656,7 @@ public sealed class MainForm : Form
 
         Guard(() =>
         {
-            PdfReportBuilder.Build(_records, dlg.FileName, _settings.ReportTitle,
+            PdfReportBuilder.Build(_records, dlg.FileName, _settings.EffectiveReportTitle,
                 _settings.IncludeOverviewPages, SourceName(), _settings.CurvesOnTwoPages);
             Done(dlg.FileName);
         });
@@ -643,23 +679,26 @@ public sealed class MainForm : Form
         int existing = targets.Count(t => File.Exists(t));
         if (existing > 0 &&
             MessageBox.Show(this,
-                $"{existing} der {targets.Count} Zieldateien sind bereits vorhanden.\n\nÜberschreiben?",
-                "Dateien vorhanden", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                Loc.T($"{existing} der {targets.Count} Zieldateien sind bereits vorhanden.\n\nÜberschreiben?",
+                      $"{existing} of the {targets.Count} target files already exist.\n\nOverwrite?"),
+                Loc.T("Dateien vorhanden", "Files exist"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
         Guard(() =>
         {
             for (int i = 0; i < _records.Count; i++)
-                PdfReportBuilder.Build(new[] { _records[i] }, targets[i], _settings.ReportTitle, false, SourceName(),
+                PdfReportBuilder.Build(new[] { _records[i] }, targets[i], _settings.EffectiveReportTitle, false, SourceName(),
                     _settings.CurvesOnTwoPages);
 
-            _statusLabel.Text = $"{targets.Count} PDF-Dateien gespeichert in {dir}";
+            _statusLabel.Text = Loc.T($"{targets.Count} PDF-Dateien gespeichert in {dir}",
+                                      $"{targets.Count} PDF files saved in {dir}");
             string range = targets.Count == 1
                 ? Path.GetFileName(targets[0])
                 : Path.GetFileName(targets[0]) + " … " + Path.GetFileName(targets[targets.Count - 1]);
             if (MessageBox.Show(this,
-                    $"{targets.Count} PDF-Dateien gespeichert:\n{range}\n\nin {dir}\n\nOrdner öffnen?",
-                    "Fertig", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    Loc.T($"{targets.Count} PDF-Dateien gespeichert:\n{range}\n\nin {dir}\n\nOrdner öffnen?",
+                          $"{targets.Count} PDF files saved:\n{range}\n\nin {dir}\n\nOpen the folder?"),
+                    Loc.T("Fertig", "Done"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
             {
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true }); }
                 catch { /* ignore */ }
@@ -671,9 +710,46 @@ public sealed class MainForm : Form
 
     private void OpenSettings()
     {
+        string languageBefore = _settings.Language;
         using var dlg = new SettingsForm(_settings);
-        if (dlg.ShowDialog(this) == DialogResult.OK)
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _settings.Save();
+
+        if (!string.Equals(languageBefore, _settings.Language, StringComparison.OrdinalIgnoreCase) &&
+            MessageBox.Show(this,
+                Loc.T("Die Sprache wird nach einem Neustart des Programms wirksam.\n\nJetzt neu starten?",
+                      "The language takes effect after the program has been restarted.\n\nRestart now?"),
+                Loc.T("Sprache", "Language"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            Restart();
+    }
+
+    /// <summary>
+    /// Starts the program again (same .exe) and closes this instance. The file that is open
+    /// is passed along, so the new instance shows the same tests in the new language.
+    /// </summary>
+    private void Restart()
+    {
+        string? exe = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exe)) return;
+        try
+        {
+            StoreWindowPlacement();
             _settings.Save();
+
+            var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+            if (!string.IsNullOrEmpty(_loadedPath)) psi.ArgumentList.Add(_loadedPath);
+            System.Diagnostics.Process.Start(psi);
+
+            _restarting = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this,
+                Loc.T("Neustart nicht möglich, bitte das Programm von Hand neu starten:",
+                      "Could not restart, please restart the program by hand:") + "\n" + ex.Message,
+                Loc.T("Fehler", "Error"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void Guard(Action a)
@@ -681,17 +757,18 @@ public sealed class MainForm : Form
         try { Cursor = Cursors.WaitCursor; a(); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Export fehlgeschlagen:\n" + ex.Message,
-                "Fehler", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, Loc.T("Export fehlgeschlagen:", "Export failed:") + "\n" + ex.Message,
+                Loc.T("Fehler", "Error"), MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally { Cursor = Cursors.Default; }
     }
 
     private void Done(string path)
     {
-        _statusLabel.Text = "Gespeichert: " + path;
-        if (MessageBox.Show(this, "Gespeichert:\n" + path + "\n\nDatei öffnen?",
-                "Fertig", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+        _statusLabel.Text = Loc.T("Gespeichert: ", "Saved: ") + path;
+        if (MessageBox.Show(this,
+                Loc.T("Gespeichert:", "Saved:") + "\n" + path + "\n\n" + Loc.T("Datei öffnen?", "Open the file?"),
+                Loc.T("Fertig", "Done"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
             catch { /* ignore */ }
@@ -701,10 +778,8 @@ public sealed class MainForm : Form
     private void UpdateEnabled()
     {
         bool has = _records.Count > 0;
-        foreach (ToolStripMenuItem top in MainMenuStrip!.Items)
-            if (top.Text == "&Export")
-                foreach (ToolStripItem it in top.DropDownItems)
-                    it.Enabled = has;
+        foreach (ToolStripItem it in _exportMenu.DropDownItems)
+            it.Enabled = has;
     }
 
     private static string Sanitize(string s)

@@ -15,7 +15,7 @@ public static class FlwReader
     public static List<TestRecord> Read(string flwPath)
     {
         if (!File.Exists(flwPath))
-            throw new FileNotFoundException("Datei nicht gefunden.", flwPath);
+            throw new FileNotFoundException(Loc.T("Datei nicht gefunden.", "File not found."), flwPath);
 
         var records = new List<TestRecord>();
 
@@ -231,7 +231,7 @@ public static class FlwReader
         {
             string? rtype = GetString(rem, "type");
             int rid = TryProp(rem, "id", out var idv) && idv.ValueKind == JsonValueKind.Number ? idv.GetInt32() : -1;
-            rec.RemoteIdText = (rtype == "RemoteIdValid" && rid >= 0) ? rid.ToString() : "Keine Remote-ID";
+            rec.RemoteIdText = (rtype == "RemoteIdValid" && rid >= 0) ? rid.ToString() : Loc.NoRemoteId;
         }
 
         if (TryProp(rv, "lengths", out var lengths) &&
@@ -318,10 +318,10 @@ public static class FlwReader
 
     private static string MapFailure(string? r) => r switch
     {
-        "Wiremap" => "Belegungsplan",
+        "Wiremap" => Loc.Field("Belegungsplan"),
         "Next" => "NEXT",
-        "InsertionLoss" => "Einfügedämpfung",
-        "ReturnLoss" => "Rückflussdämpfung",
+        "InsertionLoss" => Loc.T("Einfügedämpfung", "Insertion loss"),
+        "ReturnLoss" => Loc.T("Rückflussdämpfung", "Return loss"),
         null or "" or "None" => "",
         _ => r
     };
@@ -498,8 +498,8 @@ public static class FlwReader
         if (!TryProp(parent, name, out var e)) return null;
         return e.ValueKind switch
         {
-            JsonValueKind.True => "JA",
-            JsonValueKind.False => "NEIN",
+            JsonValueKind.True => Loc.Yes,
+            JsonValueKind.False => Loc.No,
             _ => null
         };
     }

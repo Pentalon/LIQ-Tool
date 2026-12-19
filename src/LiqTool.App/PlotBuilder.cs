@@ -105,7 +105,7 @@ public static class PlotBuilder
         else
         {
             plt.Title($"{SweepMath.KindLabel(kind)} — {rec.CableId}");
-            plt.XLabel("Frequenz (MHz)");
+            plt.XLabel(LiqTool.Core.Loc.T("Frequenz (MHz)", "Frequency (MHz)"));
             plt.YLabel("Loss (dB)");
             plt.ShowLegend(ScottPlot.Alignment.UpperLeft);
             plt.Legend.Orientation = ScottPlot.Orientation.Horizontal;

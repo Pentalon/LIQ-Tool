@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using LiqTool.Core;
 
 namespace LiqTool.App;
 
@@ -10,8 +12,28 @@ public sealed class AppSettings
     /// <summary>Include the Fluke-style overview + statistics pages in the multi-record PDF.</summary>
     public bool IncludeOverviewPages { get; set; } = true;
 
+    /// <summary>Language of program and report: "en" (default) or "de".</summary>
+    public string Language { get; set; } = "en";
+
+    [JsonIgnore]
+    public UiLanguage LanguageChoice =>
+        string.Equals(Language, "de", StringComparison.OrdinalIgnoreCase) ? UiLanguage.German : UiLanguage.English;
+
+    public const string DefaultTitleGerman = "Kabeltest-Bericht";
+    public const string DefaultTitleEnglish = "Cable Test Report";
+
     /// <summary>Heading shown in place of the Fluke logo in the report.</summary>
-    public string ReportTitle { get; set; } = "Kabeltest-Bericht";
+    public string ReportTitle { get; set; } = DefaultTitleGerman;
+
+    /// <summary>
+    /// The heading to print: the user's own text, or, while the stored text is still one of the
+    /// two default headings (or empty), the default heading of the current language.
+    /// </summary>
+    [JsonIgnore]
+    public string EffectiveReportTitle =>
+        string.IsNullOrWhiteSpace(ReportTitle) || ReportTitle == DefaultTitleGerman || ReportTitle == DefaultTitleEnglish
+            ? Loc.T(DefaultTitleGerman, DefaultTitleEnglish)
+            : ReportTitle;
 
     /// <summary>Show the "open .flw" dialog right after the program has started.</summary>
     public bool OpenFileDialogOnStart { get; set; } = true;

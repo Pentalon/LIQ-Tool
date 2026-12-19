@@ -66,15 +66,21 @@ public static class SweepMath
     /// </summary>
     public static string KindHint(ParamKind kind) => kind switch
     {
-        ParamKind.InsertionLoss =>
+        ParamKind.InsertionLoss => Loc.T(
             "Insertion Loss (Einfügedämpfung): wie stark das Nutzsignal auf dem Weg gedämpft wird. " +
             "Gut ist ein niedriger Wert.",
-        ParamKind.ReturnLoss =>
+            "Insertion Loss: how much the wanted signal is attenuated along the link. " +
+            "A low value is good."),
+        ParamKind.ReturnLoss => Loc.T(
             "Return Loss (Rückflussdämpfung): wie stark Reflexionen gedämpft sind. " +
             "Gut ist ein hoher Wert.",
-        ParamKind.Next =>
+            "Return Loss: how much reflections are attenuated. " +
+            "A high value is good."),
+        ParamKind.Next => Loc.T(
             "NEXT (Nahnebensprechen): wie stark das Übersprechen vom Nachbarpaar gedämpft ankommt. " +
             "Gut ist ein hoher Wert.",
+            "NEXT (near-end crosstalk): how much the crosstalk from the neighbouring pair is attenuated " +
+            "when it arrives. A high value is good."),
         _ => ""
     };
 

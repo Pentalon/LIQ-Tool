@@ -66,8 +66,8 @@ public sealed class RateGrade
 
     public string StatusText => State switch
     {
-        RateState.Pass => "ERFOLGREICH",
-        RateState.Fail => "FEHLGESCHLAGEN",
+        RateState.Pass => Loc.Pass,
+        RateState.Fail => Loc.Fail,
         _ => "-"
     };
 }
@@ -161,8 +161,8 @@ public sealed class TestRecord
 
     public string ResultText => Result switch
     {
-        TestResult.Pass => "ERFOLGREICH",
-        TestResult.Fail => "FEHLGESCHLAGEN",
+        TestResult.Pass => Loc.Pass,
+        TestResult.Fail => Loc.Fail,
         TestResult.Info => "INFO",
         _ => "-"
     };
