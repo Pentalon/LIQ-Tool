@@ -578,8 +578,8 @@ public static class PdfReportBuilder
 
         double y = bandTop + 4;
         double xLeft = Margin + FooterInset;
-        double xRight = Margin + w * 0.62;
-        double rightW = w * 0.38 - FooterInset;
+        double xMid = Margin + w * 0.40;      // second block: Gebäude, Raum, Patch
+        double midW = w * 0.60 - FooterInset;
 
         string[] left =
         {
@@ -587,9 +587,9 @@ public static class PdfReportBuilder
             $"Ort: {OrNotSet(rec.Site)}",
             $"Stockwerk: {OrNotSet(rec.Floor)}",
             $"Rack: {OrNotSet(rec.Rack)}",
-            sourceName
+            $"Dateiname: {sourceName}"
         };
-        string[] right =
+        string[] middle =
         {
             $"Gebäude: {OrNotSet(rec.Building)}",
             $"Raum: {OrNotSet(rec.Room)}",
@@ -599,13 +599,14 @@ public static class PdfReportBuilder
         for (int i = 0; i < left.Length; i++)
             gfx.DrawString(left[i], bold, XBrushes.Black,
                 new XRect(xLeft, y + i * FooterPitch, w * 0.6, 10), XStringFormats.TopLeft);
-        for (int i = 0; i < right.Length; i++)
-            gfx.DrawString(right[i], bold, XBrushes.Black,
-                new XRect(xRight, y + i * FooterPitch, rightW, 10), XStringFormats.TopLeft);
+        for (int i = 0; i < middle.Length; i++)
+            gfx.DrawString(middle[i], bold, XBrushes.Black,
+                new XRect(xMid, y + i * FooterPitch, midW, 10), XStringFormats.TopLeft);
 
-        // Which program version produced this report.
+        // Which program version produced this report: last line, centred on the band,
+        // between the file name (left) and the page number (right).
         gfx.DrawString($"Erstellt mit {AppInfo.Name} {AppInfo.VersionWithCommit} by Pentalon & Claude", plain, XBrushes.Black,
-            new XRect(xRight, y + 3 * FooterPitch, rightW, 10), XStringFormats.TopRight);
+            new XRect(Margin, y + 4 * FooterPitch, w, 10), XStringFormats.TopCenter);
 
         DrawPageNumber(cur, FooterInset);
     }
