@@ -2,7 +2,12 @@
 
 **[⬇ Download the latest release (Windows .exe)](https://github.com/Pentalon/LIQ-Tool/releases/latest)**
 &nbsp;·&nbsp; **[📄 Sample report (PDF)](docs/sample-report.pdf)**
+&nbsp;·&nbsp; **[🖥 Screenshot](pics/LIQ-Tool%20V1.6%20Screen.jpg)**
 &nbsp;·&nbsp; [Deutsche Beschreibung](#deutsch)
+
+<a href="pics/LIQ-Tool%20V1.6%20Screen.jpg"><img src="pics/LIQ-Tool%20V1.6%20Screen.jpg" alt="LIQ-Tool main window: details of the selected test, wire map, list of tests, Insertion Loss curves and the result per data rate" width="900"></a>
+
+*The program with a loaded result file: details, wire map and list of tests on the left, the curves and the result per data rate on the right. Click to enlarge.*
 
 <a href="docs/sample-report.pdf"><img src="docs/sample-report.png" alt="Sample report: one test with wire map, lengths, the three diagrams and the data rates" width="440"></a>
 
@@ -140,6 +145,11 @@ Made by Pentalon & Claude.
 
 **[⬇ Aktuelle Version herunterladen (Windows .exe)](https://github.com/Pentalon/LIQ-Tool/releases/latest)**
 &nbsp;·&nbsp; **[📄 Beispielbericht (PDF)](docs/sample-report.pdf)**
+&nbsp;·&nbsp; **[🖥 Bildschirmfoto](pics/LIQ-Tool%20V1.6%20Screen.jpg)**
+
+<a href="pics/LIQ-Tool%20V1.6%20Screen.jpg"><img src="pics/LIQ-Tool%20V1.6%20Screen.jpg" alt="Hauptfenster von LIQ-Tool: Details zum gewählten Test, Belegungsplan, Testliste, Kurven der Insertion Loss und das Ergebnis je Datenrate" width="900"></a>
+
+*Das Programm mit geladener Ergebnisdatei (hier in englischer Sprache): links Details, Belegungsplan und Testliste, rechts die Kurven und das Ergebnis je Datenrate. Ein Klick vergrößert das Bild.*
 
 <a href="docs/sample-report.pdf"><img src="docs/sample-report.png" alt="Beispielbericht: ein Test mit Belegungsplan, Längen, den drei Diagrammen und den Datenraten" width="440"></a>
 
