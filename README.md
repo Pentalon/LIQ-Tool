@@ -1,7 +1,12 @@
 # LIQ-Tool
 
 **[⬇ Download the latest release (Windows .exe)](https://github.com/Pentalon/LIQ-Tool/releases/latest)**
+&nbsp;·&nbsp; **[📄 Sample report (PDF)](docs/sample-report.pdf)**
 &nbsp;·&nbsp; [Deutsche Beschreibung](#deutsch)
+
+<a href="docs/sample-report.pdf"><img src="docs/sample-report.png" alt="Sample report: one test with wire map, lengths, the three diagrams and the data rates" width="440"></a>
+
+*The report of one test, as LIQ-Tool creates it. Click the picture to open the [sample PDF](docs/sample-report.pdf).*
 
 LIQ-Tool reads the result files (`.flw`) of the Fluke Networks **LinkIQ** cable tester and shows
 what the standard report leaves out: the full frequency curves of every test. The tester measures
@@ -134,6 +139,11 @@ Made by Pentalon & Claude.
 # LIQ-Tool (Deutsch)
 
 **[⬇ Aktuelle Version herunterladen (Windows .exe)](https://github.com/Pentalon/LIQ-Tool/releases/latest)**
+&nbsp;·&nbsp; **[📄 Beispielbericht (PDF)](docs/sample-report.pdf)**
+
+<a href="docs/sample-report.pdf"><img src="docs/sample-report.png" alt="Beispielbericht: ein Test mit Belegungsplan, Längen, den drei Diagrammen und den Datenraten" width="440"></a>
+
+*Der Bericht eines Tests, wie LIQ-Tool ihn erzeugt (hier in englischer Sprache). Ein Klick auf das Bild öffnet das [Beispiel-PDF](docs/sample-report.pdf).*
 
 LIQ-Tool liest die Ergebnisdateien (`.flw`) des Kabeltesters Fluke Networks **LinkIQ** und zeigt,
 was der Standardbericht weglässt: die vollständigen Frequenzkurven jedes Tests. Das Gerät misst
